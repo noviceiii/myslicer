@@ -1,0 +1,189 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::error::{CoreError, CoreResult};
+use crate::preset::{filament_preset, printer_profile, X2D_ID};
+use crate::settings::{catalog, defaults_for, validate_values};
+
+pub const FILAMENT_MATERIALS: &[&str] = &["PLA", "PETG", "ABS", "ASA", "TPU"];
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Project {
+    pub version: u32,
+    pub name: String,
+    pub printer_id: String,
+    pub plate: Plate,
+    pub objects: Vec<ModelObject>,
+    pub process: BTreeMap<String, Value>,
+    pub filaments: Vec<Filament>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Plate {
+    pub width: f64,
+    pub depth: f64,
+    pub height: f64,
+    /// Front-left corner is (0, 0). Z is up.
+    pub origin: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelObject {
+    pub id: String,
+    pub name: String,
+    /// Path relative to the project package, or absolute while a session is open.
+    pub source_path: String,
+    pub position: [f64; 3],
+    pub rotation_deg: [f64; 3],
+    pub scale: [f64; 3],
+    pub center: [f64; 3],
+    pub bounds_min: [f64; 3],
+    pub bounds_max: [f64; 3],
+    pub filament_index: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filament {
+    pub id: String,
+    pub material: String,
+    pub color: String,
+    pub spool_id: Option<String>,
+    pub settings: BTreeMap<String, Value>,
+}
+
+impl Project {
+    pub fn default_x2d() -> CoreResult<Self> {
+        let profile = printer_profile(X2D_ID)?;
+        let cat = catalog()?;
+        let mut filament = filament_preset("PLA", "")?;
+        filament.id = "filament-1".into();
+        Ok(Self {
+            version: 1,
+            name: "Untitled".into(),
+            printer_id: X2D_ID.into(),
+            plate: Plate {
+                width: profile.bed_width_mm,
+                depth: profile.bed_depth_mm,
+                height: profile.bed_height_mm,
+                origin: "front-left".into(),
+            },
+            objects: Vec::new(),
+            process: defaults_for(&cat, "process"),
+            filaments: vec![filament],
+        })
+    }
+}
+
+pub fn validate_project(project: &Project) -> CoreResult<()> {
+    if project.version != 1 {
+        return Err(CoreError::Message(format!(
+            "This project uses version {}, and MySlicer 0.1.0 opens version 1.",
+            project.version
+        )));
+    }
+    if project.name.trim().is_empty() {
+        return Err(CoreError::Message(
+            "Name the project before saving it.".into(),
+        ));
+    }
+    let profile = printer_profile(&project.printer_id)?;
+    if (project.plate.width - profile.bed_width_mm).abs() > 0.01
+        || (project.plate.depth - profile.bed_depth_mm).abs() > 0.01
+        || (project.plate.height - profile.bed_height_mm).abs() > 0.01
+    {
+        return Err(CoreError::Message(format!(
+            "The plate is {}×{}×{} mm, but the {} build volume is {}×{}×{} mm.",
+            project.plate.width,
+            project.plate.depth,
+            project.plate.height,
+            profile.name,
+            profile.bed_width_mm,
+            profile.bed_depth_mm,
+            profile.bed_height_mm
+        )));
+    }
+    if project.filaments.is_empty() {
+        return Err(CoreError::Message(
+            "Add at least one filament before slicing.".into(),
+        ));
+    }
+    let cat = catalog()?;
+    validate_values(&cat, "process", &project.process)?;
+    for filament in &project.filaments {
+        if filament.material.trim().is_empty() {
+            return Err(CoreError::Message(
+                "Each filament needs a material, such as PLA.".into(),
+            ));
+        }
+        if !is_hex_color(&filament.color) {
+            return Err(CoreError::Message(format!(
+                "Filament color '{}' is not a #RRGGBB color.",
+                filament.color
+            )));
+        }
+        validate_values(&cat, "filament", &filament.settings)?;
+    }
+    for object in &project.objects {
+        if object.filament_index >= project.filaments.len() {
+            return Err(CoreError::Message(format!(
+                "'{}' points at a filament that is not on this project.",
+                object.name
+            )));
+        }
+        if object.source_path.trim().is_empty() {
+            return Err(CoreError::Message(format!(
+                "'{}' has no mesh file.",
+                object.name
+            )));
+        }
+        for (label, value) in [("scale", object.scale), ("position", object.position)] {
+            if value.iter().any(|n| !n.is_finite()) {
+                return Err(CoreError::Message(format!(
+                    "'{}' has a non-finite {label}.",
+                    object.name
+                )));
+            }
+        }
+        if object.scale.iter().any(|n| *n <= 0.0) {
+            return Err(CoreError::Message(format!(
+                "'{}' has a scale that is not positive. Use the rotate controls to turn it.",
+                object.name
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub fn is_hex_color(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_project_is_a_valid_x2d_pla_job() {
+        let project = Project::default_x2d().unwrap();
+        validate_project(&project).unwrap();
+        assert_eq!(project.plate.height, 260.0);
+        assert_eq!(project.filaments[0].material, "PLA");
+        assert_eq!(project.process["layer_height"], 0.2);
+        assert_eq!(project.process["enable_support"], false);
+    }
+
+    #[test]
+    fn rejects_a_bad_color_with_a_specific_message() {
+        let mut project = Project::default_x2d().unwrap();
+        project.filaments[0].color = "red".into();
+        let message = validate_project(&project).unwrap_err().to_string();
+        assert!(message.contains("#RRGGBB"));
+    }
+}

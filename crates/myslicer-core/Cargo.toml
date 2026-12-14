@@ -1,0 +1,16 @@
+[package]
+name = "myslicer-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+description = "Project model, mesh IO, and print-setting preparation for MySlicer"
+
+[dependencies]
+quick-xml = "0.37"
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid = { version = "1", features = ["v4"] }
+zip = "2"
