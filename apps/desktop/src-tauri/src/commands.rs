@@ -2,15 +2,15 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use myslicer_bambu::{
-    capture_snapshot, devices, discover, login_code, login_password, login_tfa, mjpeg_ffmpeg_args,
-    prepare_project_file, rtsps_url, upload_ftps, LanClient, LoginOutcome, MjpegProxy, Region,
-    UreqHttp,
+    capture_snapshot, devices, login_code, login_password, login_tfa, mjpeg_ffmpeg_args,
+    prepare_project_file, rtsps_url, upload_ftps, BambuConnector, LanClient, LoginOutcome,
+    MjpegProxy, PrinterConnector, PrinterSession, Region, UreqHttp,
 };
 use myslicer_core::{
     arrange, bake_mesh, calibration_mesh, cube_triangles, cut_at_z, emboss_text, lay_flat_rotation,
-    mesh_boolean, mesh_volume, new_id, pack_project, parse_boolean_op, parse_layer,
-    read_3mf_meshes, read_stl, read_zip_entry_ending_with, seat_on_bed, unpack_project,
-    write_preview_mesh, write_stl, ArrangeItem, Mesh, ModelObject, Project,
+    load_profile_library, mesh_boolean, mesh_volume, new_id, pack_project, parse_boolean_op,
+    parse_layer, read_3mf_meshes, read_stl, read_zip_entry_ending_with, seat_on_bed,
+    unpack_project, write_preview_mesh, write_stl, ArrangeItem, Mesh, ModelObject, Project,
 };
 use myslicer_slicer::{
     bundled_engine_candidates, resolve_engine, slice_project, EngineSource, SystemRunner,
@@ -530,8 +530,70 @@ pub struct DiscoveryPrinter {
 }
 
 #[tauri::command]
+pub fn connector_capabilities() -> myslicer_bambu::PrinterCapabilities {
+    BambuConnector.capabilities()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryMachineDto {
+    pub id: String,
+    pub vendor: String,
+    pub name: String,
+    pub bed_width_mm: f64,
+    pub bed_depth_mm: f64,
+    pub bed_height_mm: f64,
+    pub filament_count: u32,
+    pub process_count: u32,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryDto {
+    pub machines: Vec<LibraryMachineDto>,
+    pub errors: Vec<String>,
+}
+
+fn profile_library_roots() -> Vec<PathBuf> {
+    let mut roots = Vec::new();
+    let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    roots.push(manifest.join("../../../third_party/OrcaSlicer/resources/profiles"));
+    roots.push(PathBuf::from("third_party/OrcaSlicer/resources/profiles"));
+    roots
+}
+
+#[tauri::command]
+pub fn list_library_machines() -> Result<LibraryDto, String> {
+    let root = profile_library_roots()
+        .into_iter()
+        .find(|path| path.is_dir())
+        .ok_or_else(|| {
+            "The OrcaSlicer profile library was not found. Build the engine, or check out the third_party/OrcaSlicer submodule.".to_string()
+        })?;
+    let library = load_profile_library(&root).map_err(|error| error.to_string())?;
+    Ok(LibraryDto {
+        errors: library.errors,
+        machines: library
+            .machines
+            .into_iter()
+            .map(|machine| LibraryMachineDto {
+                id: machine.id,
+                vendor: machine.vendor,
+                name: machine.name,
+                bed_width_mm: machine.bed_width_mm,
+                bed_depth_mm: machine.bed_depth_mm,
+                bed_height_mm: machine.bed_height_mm,
+                filament_count: machine.filament_count,
+                process_count: machine.process_count,
+            })
+            .collect(),
+    })
+}
+
+#[tauri::command]
 pub fn discover_printers(timeout_ms: u64) -> Result<DiscoveryDto, String> {
-    let found = discover(std::time::Duration::from_millis(timeout_ms))
+    let found = BambuConnector
+        .discover(std::time::Duration::from_millis(timeout_ms))
         .map_err(|error| error.to_string())?;
     Ok(DiscoveryDto {
         rejected: found.rejected,
@@ -665,7 +727,7 @@ pub fn printer_status(state: State<'_, AppState>) -> Result<StatusDto, String> {
     Ok(StatusDto {
         connected: true,
         error: client.last_error().map_err(|error| error.to_string())?,
-        status: client.status().map_err(|error| error.to_string())?,
+        status: PrinterSession::status(client).map_err(|error| error.to_string())?,
     })
 }
 
@@ -676,9 +738,9 @@ pub fn printer_control(state: State<'_, AppState>, action: String) -> Result<(),
         return Err("Connect to a printer before sending a command.".into());
     };
     match action.as_str() {
-        "pause" => client.pause().map_err(|error| error.to_string()),
-        "resume" => client.resume().map_err(|error| error.to_string()),
-        "stop" => client.stop_print().map_err(|error| error.to_string()),
+        "pause" => PrinterSession::pause(client).map_err(|error| error.to_string()),
+        "resume" => PrinterSession::resume(client).map_err(|error| error.to_string()),
+        "stop" => PrinterSession::stop(client).map_err(|error| error.to_string()),
         other => Err(format!("Unknown printer action '{other}'.")),
     }
 }

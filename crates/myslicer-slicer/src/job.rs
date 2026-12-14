@@ -2,9 +2,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use myslicer_core::{
-    export_orca_map, filament_orca_extras, parse_slice_info, printer_orca_json, printer_profile,
-    read_stl, read_zip_entry_ending_with, threemf_transform, validate_project, write_3mf, Bounds,
-    MeshObject, Project,
+    export_orca_map, filament_orca_extras, parse_slice_info, printer_profile, read_stl,
+    read_zip_entry_ending_with, threemf_transform, validate_project, write_3mf, Bounds, MeshObject,
+    Project,
 };
 use serde_json::Value;
 
@@ -127,7 +127,22 @@ pub fn slice_project(
     let process_path = work_dir.join("process.json");
     write_json(&process_path, &Value::Object(process))?;
 
-    let profile = printer_profile(&project.printer_id)?;
+    let limits = match printer_profile(&project.printer_id) {
+        Ok(profile) => (
+            profile.name.to_string(),
+            profile.bed_width_mm,
+            profile.bed_depth_mm,
+            profile.bed_height_mm,
+            profile.nozzle_diameter_mm,
+        ),
+        Err(_) => (
+            project.printer_id.clone(),
+            project.plate.width,
+            project.plate.depth,
+            project.plate.height,
+            0.4,
+        ),
+    };
     let (printer_path, warning) = if let Some(preset) = printer_preset {
         if !preset.is_file() {
             return Err(SlicerError::Message(format!(
@@ -144,13 +159,16 @@ pub fn slice_project(
         )
     } else {
         let path = work_dir.join("printer.json");
-        write_json(&path, &printer_orca_json(&profile))?;
+        write_json(
+            &path,
+            &myslicer_core::printer_limits_json(&limits.0, limits.1, limits.2, limits.3, limits.4),
+        )?;
         (
             path,
-            Some(
-                "No OrcaSlicer printer preset was selected. Machine limits are the X2D bed and nozzle; start G-code comes from OrcaSlicer's own defaults. Choose an exported X2D preset in Settings when you have one."
-                    .to_string(),
-            ),
+            Some(format!(
+                "No OrcaSlicer printer preset was selected. Machine limits are the {}×{}×{} mm plate; start G-code comes from OrcaSlicer's own defaults. Choose an exported preset in Settings when you have one.",
+                limits.1, limits.2, limits.3
+            )),
         )
     };
 

@@ -10,6 +10,7 @@ mod cloud;
 mod codec;
 mod commands;
 mod connection;
+mod connector;
 mod discovery;
 mod error;
 mod ftp;
@@ -26,6 +27,7 @@ pub use cloud::{
 };
 pub use commands::{ams_mapping, prepare_project_file, PreparedSend};
 pub use connection::{handshake, LanClient, MqttEndpoint};
+pub use connector::{BambuConnector, PrinterCapabilities, PrinterConnector, PrinterSession};
 pub use discovery::{discover, SEARCH_PACKET};
 pub use error::ProtocolError;
 pub use ftp::upload_ftps;

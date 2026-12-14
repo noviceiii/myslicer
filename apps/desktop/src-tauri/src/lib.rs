@@ -40,6 +40,8 @@ pub fn run() {
             commands::open_project,
             commands::slice,
             commands::preview_layer,
+            commands::connector_capabilities,
+            commands::list_library_machines,
             commands::discover_printers,
             commands::save_printer,
             commands::forget_printer,

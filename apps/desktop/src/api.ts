@@ -132,6 +132,35 @@ export const api = {
         travel: boolean;
       }>;
     }>("preview_layer", { path, layer }),
+  connectorCapabilities: () =>
+    command<{
+      id: string;
+      vendor: string;
+      discover: boolean;
+      connect: boolean;
+      cloud: boolean;
+      status: boolean;
+      upload: boolean;
+      start: boolean;
+      pause: boolean;
+      stop: boolean;
+      camera: boolean;
+      ams: boolean;
+    }>("connector_capabilities"),
+  libraryMachines: () =>
+    command<{
+      machines: Array<{
+        id: string;
+        vendor: string;
+        name: string;
+        bedWidthMm: number;
+        bedDepthMm: number;
+        bedHeightMm: number;
+        filamentCount: number;
+        processCount: number;
+      }>;
+      errors: string[];
+    }>("list_library_machines"),
   discover: (timeoutMs: number) =>
     command<{
       rejected: number;

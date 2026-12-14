@@ -47,6 +47,25 @@ export function App() {
   const [busy, setBusy] = useState<string | null>(null);
   const [slice, setSlice] = useState<SliceReport | null>(null);
   const [printers, setPrinters] = useState<SavedPrinter[]>([]);
+  const [connector, setConnector] = useState<{
+    vendor: string;
+    discover: boolean;
+    cloud: boolean;
+    camera: boolean;
+    ams: boolean;
+  } | null>(null);
+  const [machines, setMachines] = useState<
+    Array<{
+      id: string;
+      vendor: string;
+      name: string;
+      bedWidthMm: number;
+      bedDepthMm: number;
+      bedHeightMm: number;
+      filamentCount: number;
+      processCount: number;
+    }>
+  >([]);
   const [status, setStatus] = useState<PrinterStatus | null>(null);
   const [connected, setConnected] = useState(false);
   const [activePlate, setActivePlate] = useState("plate-1");
@@ -78,6 +97,19 @@ export function App() {
         const start = await api.startup();
         setHistory(historyOf(start.project));
         setConfig(start.config);
+        const caps = await api.connectorCapabilities();
+        setConnector(caps);
+        try {
+          const library = await api.libraryMachines();
+          setMachines(library.machines);
+          if (library.errors.length > 0) {
+            setNotice(
+              `${library.machines.length} printer profiles loaded. ${library.errors.length} vendor files could not be read.`,
+            );
+          }
+        } catch (reason: unknown) {
+          setNotice(messageOf(reason));
+        }
         setPrinters(start.config.printers);
         setEngine(await api.engineStatus());
         if (start.warnings.length > 0) {
@@ -653,6 +685,7 @@ export function App() {
               printers={printers}
               status={status}
               connected={connected}
+              connector={connector}
               onChange={() =>
                 void run(async () => {
                   const start = await api.startup();
@@ -671,6 +704,7 @@ export function App() {
           {mode === "filaments" && project && config ? (
             <Filaments
               config={config}
+              showAms={connector?.ams !== false}
               onConfig={setConfig}
               onError={setError}
               onNotice={setNotice}
@@ -703,7 +737,7 @@ export function App() {
                   const result = await api.arrange(items, 2);
                   if (result.unplaced.length > 0) {
                     setError(
-                      `These objects do not fit the X2D plate: ${result.unplaced.join(", ")}.`,
+                      `These objects do not fit the plate: ${result.unplaced.join(", ")}.`,
                     );
                   }
                   edit((current) => ({
@@ -767,6 +801,7 @@ export function App() {
                   }));
                 })
               }
+              machines={machines}
               onEdit={edit}
               paintMode={paintMode}
               onPaintMode={setPaintMode}
@@ -880,7 +915,7 @@ export function App() {
       <footer className="statusbar">
         <span>{project ? `${project.objects.length} objects` : "Loading"}</span>
         <span>
-          X2D{" "}
+          Plate{" "}
           {project
             ? `${project.plate.width}×${project.plate.depth}×${project.plate.height} mm`
             : ""}
@@ -980,6 +1015,16 @@ function PrepareInspector(props: {
     targetId: string,
   ) => void;
   onCalibration: (kind: string) => void;
+  machines: Array<{
+    id: string;
+    vendor: string;
+    name: string;
+    bedWidthMm: number;
+    bedDepthMm: number;
+    bedHeightMm: number;
+    filamentCount: number;
+    processCount: number;
+  }>;
   onEdit: (update: (project: Project) => Project) => void;
 }) {
   const [cutZ, setCutZ] = useState(10);
@@ -991,14 +1036,56 @@ function PrepareInspector(props: {
     props.project.objects.filter(
       (object) => object.id !== props.selected?.id,
     ) ?? [];
+  const machine = props.machines.find(
+    (item) => item.id === props.project.printerId,
+  );
   return (
     <div className="panel">
       <div className="row">
         <h2>Prepare</h2>
+        <label>
+          Printer
+          <select
+            value={props.project.printerId}
+            onChange={(event) => {
+              const id = event.target.value;
+              const machine = props.machines.find((item) => item.id === id);
+              props.onEdit((current) => ({
+                ...current,
+                printerId: id,
+                plate: machine
+                  ? {
+                      ...current.plate,
+                      width: machine.bedWidthMm,
+                      depth: machine.bedDepthMm,
+                      height: machine.bedHeightMm,
+                    }
+                  : current.plate,
+              }));
+            }}
+          >
+            <option value="bambu-x2d">Bambu Lab X2D</option>
+            {props.machines
+              .filter((machine) => machine.id !== "bambu-x2d")
+              .map((machine) => (
+                <option key={machine.id} value={machine.id}>
+                  {machine.vendor} · {machine.name}
+                </option>
+              ))}
+          </select>
+        </label>
         <button type="button" onClick={props.onSearch}>
           Find
         </button>
       </div>
+      {machine ? (
+        <p>
+          {machine.filamentCount} filament presets and {machine.processCount}{" "}
+          process presets from the {machine.vendor} OrcaSlicer library. The
+          plate is {machine.bedWidthMm}×{machine.bedDepthMm}×
+          {machine.bedHeightMm} mm.
+        </p>
+      ) : null}
       <div className="row">
         <button type="button" onClick={props.onImport}>
           Import
@@ -1014,7 +1101,7 @@ function PrepareInspector(props: {
         <section>
           <h3>{props.selected.name}</h3>
           {props.overflow ? (
-            <p className="warn">This object hangs off the X2D plate.</p>
+            <p className="warn">This object hangs off the plate.</p>
           ) : null}
           <VectorFields
             label="Position"
@@ -1556,6 +1643,13 @@ function Printers(props: {
   printers: SavedPrinter[];
   status: PrinterStatus | null;
   connected: boolean;
+  connector: {
+    vendor: string;
+    discover: boolean;
+    cloud: boolean;
+    camera: boolean;
+    ams: boolean;
+  } | null;
   slicePath: string | null;
   onChange: () => void;
   onError: (message: string) => void;
@@ -1618,40 +1712,47 @@ function Printers(props: {
   return (
     <section className="page">
       <h2>Printers</h2>
-      <div className="row">
-        <button
-          type="button"
-          onClick={() =>
-            void api
-              .discover(4000)
-              .then((found) => {
-                props.onNotice(
-                  found.printers.length === 0
-                    ? `No printers answered.${found.rejected ? ` ${found.rejected} other UDP packets were ignored.` : ""}`
-                    : `Found ${found.printers.map((printer) => printer.name).join(", ")}.`,
-                );
-                if (found.printers[0]) {
-                  setForm({
-                    name: found.printers[0].name,
-                    host: found.printers[0].host,
-                    serial: found.printers[0].serial,
-                    code: "",
-                  });
-                }
-              })
-              .catch((reason: unknown) => props.onError(messageOf(reason)))
-          }
-        >
-          Discover on LAN
-        </button>
-      </div>
+      <p>
+        {props.connector
+          ? `${props.connector.vendor} is the connected vendor.`
+          : "Printer commands use the vendor connector."}
+      </p>
+      {props.connector?.discover !== false ? (
+        <div className="row">
+          <button
+            type="button"
+            onClick={() =>
+              void api
+                .discover(4000)
+                .then((found) => {
+                  props.onNotice(
+                    found.printers.length === 0
+                      ? `No printers answered.${found.rejected ? ` ${found.rejected} other UDP packets were ignored.` : ""}`
+                      : `Found ${found.printers.map((printer) => printer.name).join(", ")}.`,
+                  );
+                  if (found.printers[0]) {
+                    setForm({
+                      name: found.printers[0].name,
+                      host: found.printers[0].host,
+                      serial: found.printers[0].serial,
+                      code: "",
+                    });
+                  }
+                })
+                .catch((reason: unknown) => props.onError(messageOf(reason)))
+            }
+          >
+            Discover on LAN
+          </button>
+        </div>
+      ) : null}
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void api
             .savePrinter({
               ...form,
-              model: "Bambu Lab X2D",
+              model: props.connector?.vendor ?? "Printer",
               accessCode: form.code,
               connection: "lan",
             })
@@ -1807,208 +1908,224 @@ function Printers(props: {
           Connect to see progress, temperatures, and pause, resume, or stop.
         </p>
       )}
-      <section>
-        <h3>Chamber camera</h3>
-        <p>
-          Live view is a decoded MJPEG stream from the printer. Still frames
-          refresh every few seconds if the stream is unavailable. Install ffmpeg
-          for either view.
-        </p>
-        <div className="row">
-          <button type="button" onClick={() => setWatching((value) => !value)}>
-            {watching ? "Stop stills" : "Show stills"}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              const serial = props.printers[0]?.serial;
-              if (!serial) return;
-              if (liveUrl) {
-                setLiveUrl(null);
+      {props.connector?.camera !== false ? (
+        <section>
+          <h3>Chamber camera</h3>
+          <p>
+            Live view is a decoded MJPEG stream from the printer. Still frames
+            refresh every few seconds if the stream is unavailable. Install
+            ffmpeg for either view.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              onClick={() => setWatching((value) => !value)}
+            >
+              {watching ? "Stop stills" : "Show stills"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const serial = props.printers[0]?.serial;
+                if (!serial) return;
+                if (liveUrl) {
+                  setLiveUrl(null);
+                  void api
+                    .stopCamera()
+                    .catch((reason: unknown) =>
+                      props.onError(messageOf(reason)),
+                    );
+                  return;
+                }
                 void api
-                  .stopCamera()
+                  .startCamera(serial)
+                  .then((url) => setLiveUrl(url))
                   .catch((reason: unknown) => props.onError(messageOf(reason)));
-                return;
+              }}
+            >
+              {liveUrl ? "Stop live view" : "Live view"}
+            </button>
+          </div>
+          {liveUrl ? (
+            <img
+              className="camera-still"
+              alt="Live chamber camera"
+              src={liveUrl}
+              onError={() =>
+                props.onError(
+                  "The live view did not start. Check ffmpeg and the printer camera, or use still frames.",
+                )
               }
+            />
+          ) : null}
+          {frame && !liveUrl ? (
+            <img className="camera-still" alt="Chamber camera" src={frame} />
+          ) : null}
+        </section>
+      ) : null}
+      {props.connector?.cloud !== false ? (
+        <>
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
               void api
-                .startCamera(serial)
-                .then((url) => setLiveUrl(url))
+                .cloudLogin(account.region, account.email, account.password)
+                .then((result) => {
+                  props.onNotice(result.message);
+                  if (result.authenticator) {
+                    setAccount((current) => ({
+                      ...current,
+                      tfaKey: result.tfaKey,
+                      password: "",
+                    }));
+                  } else if (result.signedIn) {
+                    setAccount((current) => ({ ...current, password: "" }));
+                  }
+                })
                 .catch((reason: unknown) => props.onError(messageOf(reason)));
             }}
           >
-            {liveUrl ? "Stop live view" : "Live view"}
-          </button>
-        </div>
-        {liveUrl ? (
-          <img
-            className="camera-still"
-            alt="Live chamber camera"
-            src={liveUrl}
-            onError={() =>
-              props.onError(
-                "The live view did not start. Check ffmpeg and the printer camera, or use still frames.",
-              )
-            }
-          />
-        ) : null}
-        {frame && !liveUrl ? (
-          <img className="camera-still" alt="Chamber camera" src={frame} />
-        ) : null}
-      </section>
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          void api
-            .cloudLogin(account.region, account.email, account.password)
-            .then((result) => {
-              props.onNotice(result.message);
-              if (result.authenticator) {
-                setAccount((current) => ({
-                  ...current,
-                  tfaKey: result.tfaKey,
-                  password: "",
-                }));
-              } else if (result.signedIn) {
-                setAccount((current) => ({ ...current, password: "" }));
-              }
-            })
-            .catch((reason: unknown) => props.onError(messageOf(reason)));
-        }}
-      >
-        <h3>Bambu Cloud</h3>
-        <label>
-          Region
-          <select
-            value={account.region}
-            onChange={(event) =>
-              setAccount({ ...account, region: event.target.value })
-            }
-          >
-            <option value="us">United States</option>
-            <option value="eu">Europe</option>
-            <option value="cn">China</option>
-          </select>
-        </label>
-        <label>
-          Email
-          <input
-            value={account.email}
-            onChange={(event) =>
-              setAccount({ ...account, email: event.target.value })
-            }
-          />
-        </label>
-        <label>
-          Password
-          <input
-            type="password"
-            value={account.password}
-            onChange={(event) =>
-              setAccount({ ...account, password: event.target.value })
-            }
-            autoComplete="current-password"
-          />
-        </label>
-        <button type="submit">Sign in</button>
-        <label>
-          Email code
-          <input
-            value={account.code}
-            onChange={(event) =>
-              setAccount({ ...account, code: event.target.value })
-            }
-          />
-        </label>
-        <button
-          type="button"
-          onClick={() =>
-            void api
-              .cloudCode(account.region, account.email, account.code)
-              .then((result) => props.onNotice(result.message))
-              .catch((reason: unknown) => props.onError(messageOf(reason)))
-          }
-        >
-          Submit code
-        </button>
-        {account.tfaKey ? (
-          <>
+            <h3>{props.connector?.vendor ?? "Printer"} cloud</h3>
             <label>
-              Authenticator code
-              <input
-                value={account.authenticatorCode}
+              Region
+              <select
+                value={account.region}
                 onChange={(event) =>
-                  setAccount({
-                    ...account,
-                    authenticatorCode: event.target.value,
-                  })
+                  setAccount({ ...account, region: event.target.value })
                 }
-                autoComplete="one-time-code"
+              >
+                <option value="us">United States</option>
+                <option value="eu">Europe</option>
+                <option value="cn">China</option>
+              </select>
+            </label>
+            <label>
+              Email
+              <input
+                value={account.email}
+                onChange={(event) =>
+                  setAccount({ ...account, email: event.target.value })
+                }
+              />
+            </label>
+            <label>
+              Password
+              <input
+                type="password"
+                value={account.password}
+                onChange={(event) =>
+                  setAccount({ ...account, password: event.target.value })
+                }
+                autoComplete="current-password"
+              />
+            </label>
+            <button type="submit">Sign in</button>
+            <label>
+              Email code
+              <input
+                value={account.code}
+                onChange={(event) =>
+                  setAccount({ ...account, code: event.target.value })
+                }
               />
             </label>
             <button
               type="button"
               onClick={() =>
                 void api
-                  .cloudTfa(
-                    account.region,
-                    account.tfaKey,
-                    account.authenticatorCode,
-                  )
+                  .cloudCode(account.region, account.email, account.code)
                   .then((result) => props.onNotice(result.message))
                   .catch((reason: unknown) => props.onError(messageOf(reason)))
               }
             >
-              Submit authenticator code
+              Submit code
             </button>
-          </>
-        ) : null}
-        <button
-          type="button"
-          onClick={() =>
-            void api
-              .cloudDevices(account.region)
-              .then(setDevices)
-              .catch((reason: unknown) => props.onError(messageOf(reason)))
-          }
-        >
-          List printers
-        </button>
-      </form>
-      <ul>
-        {devices.map((device) => (
-          <li key={device.serial}>
-            {device.name} ({device.model}){" "}
-            {device.online ? "online" : "offline"}
+            {account.tfaKey ? (
+              <>
+                <label>
+                  Authenticator code
+                  <input
+                    value={account.authenticatorCode}
+                    onChange={(event) =>
+                      setAccount({
+                        ...account,
+                        authenticatorCode: event.target.value,
+                      })
+                    }
+                    autoComplete="one-time-code"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void api
+                      .cloudTfa(
+                        account.region,
+                        account.tfaKey,
+                        account.authenticatorCode,
+                      )
+                      .then((result) => props.onNotice(result.message))
+                      .catch((reason: unknown) =>
+                        props.onError(messageOf(reason)),
+                      )
+                  }
+                >
+                  Submit authenticator code
+                </button>
+              </>
+            ) : null}
             <button
               type="button"
               onClick={() =>
                 void api
-                  .savePrinter({
-                    name: device.name,
-                    host: account.region,
-                    serial: device.serial,
-                    model: device.model,
-                    accessCode: "",
-                    connection: `cloud:${account.region}`,
-                  })
-                  .then(() => {
-                    props.onChange();
-                    props.onNotice(`Added ${device.name}.`);
-                  })
+                  .cloudDevices(account.region)
+                  .then(setDevices)
                   .catch((reason: unknown) => props.onError(messageOf(reason)))
               }
             >
-              Add
+              List printers
             </button>
-          </li>
-        ))}
-      </ul>
+          </form>
+          <ul>
+            {devices.map((device) => (
+              <li key={device.serial}>
+                {device.name} ({device.model}){" "}
+                {device.online ? "online" : "offline"}
+                <button
+                  type="button"
+                  onClick={() =>
+                    void api
+                      .savePrinter({
+                        name: device.name,
+                        host: account.region,
+                        serial: device.serial,
+                        model: device.model,
+                        accessCode: "",
+                        connection: `cloud:${account.region}`,
+                      })
+                      .then(() => {
+                        props.onChange();
+                        props.onNotice(`Added ${device.name}.`);
+                      })
+                      .catch((reason: unknown) =>
+                        props.onError(messageOf(reason)),
+                      )
+                  }
+                >
+                  Add
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
     </section>
   );
 }
 
 function Filaments(props: {
   config: AppConfig;
+  showAms: boolean;
   onConfig: (config: AppConfig) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
@@ -2115,7 +2232,7 @@ function Filaments(props: {
           </li>
         ))}
       </ul>
-      {printer ? (
+      {props.showAms && printer ? (
         <section>
           <h3>AMS slots for {printer.name}</h3>
           {layout.slots.map((slot, index) => (
@@ -2146,9 +2263,9 @@ function Filaments(props: {
             </label>
           ))}
         </section>
-      ) : (
+      ) : props.showAms ? (
         <p>Save a printer before mapping AMS slots.</p>
-      )}
+      ) : null}
     </section>
   );
 }

@@ -31,7 +31,7 @@ pub fn printer_profile(id: &str) -> CoreResult<PrinterProfile> {
             name: "Bambu Lab X2D",
             bed_width_mm: 256.0,
             bed_depth_mm: 256.0,
-            bed_height_mm: 260.0,
+            bed_height_mm: 261.0,
             max_nozzle_c: 300.0,
             max_bed_c: 120.0,
             max_chamber_c: 65.0,
@@ -41,24 +41,38 @@ pub fn printer_profile(id: &str) -> CoreResult<PrinterProfile> {
         })
     } else {
         Err(CoreError::Message(format!(
-            "No printer profile named '{id}' is built in. MySlicer 0.1.0 ships the Bambu Lab X2D profile."
+            "No built-in printer profile is named '{id}'. Choose a machine from the OrcaSlicer profile library, or use the Bambu Lab X2D profile."
         )))
     }
 }
 
 pub fn printer_orca_json(profile: &PrinterProfile) -> Value {
-    let side_x = profile.bed_width_mm;
-    let side_y = profile.bed_depth_mm;
+    printer_limits_json(
+        profile.name,
+        profile.bed_width_mm,
+        profile.bed_depth_mm,
+        profile.bed_height_mm,
+        profile.nozzle_diameter_mm,
+    )
+}
+
+pub fn printer_limits_json(
+    name: &str,
+    width_mm: f64,
+    depth_mm: f64,
+    height_mm: f64,
+    nozzle_mm: f64,
+) -> Value {
     json!({
-        "printer_model": profile.name,
-        "nozzle_diameter": [format!("{}", profile.nozzle_diameter_mm)],
+        "printer_model": name,
+        "nozzle_diameter": [format!("{nozzle_mm}")],
         "printable_area": [
             "0x0",
-            format!("{side_x}x0"),
-            format!("{side_x}x{side_y}"),
-            format!("0x{side_y}"),
+            format!("{width_mm}x0"),
+            format!("{width_mm}x{depth_mm}"),
+            format!("0x{depth_mm}"),
         ],
-        "printable_height": format!("{}", profile.bed_height_mm),
+        "printable_height": format!("{height_mm}"),
     })
 }
 
@@ -116,11 +130,11 @@ mod tests {
         let profile = printer_profile(X2D_ID).unwrap();
         assert_eq!(profile.bed_width_mm, 256.0);
         assert_eq!(profile.bed_depth_mm, 256.0);
-        assert_eq!(profile.bed_height_mm, 260.0);
+        assert_eq!(profile.bed_height_mm, 261.0);
         assert!(profile.dual_nozzle);
         assert_eq!(profile.max_nozzle_c, 300.0);
         let json = printer_orca_json(&profile);
-        assert_eq!(json["printable_height"], "260");
+        assert_eq!(json["printable_height"], "261");
         assert_eq!(json["printable_area"][2], "256x256");
     }
 

@@ -159,21 +159,37 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
             "Name the project before saving it.".into(),
         ));
     }
-    let profile = printer_profile(&project.printer_id)?;
-    if (project.plate.width - profile.bed_width_mm).abs() > 0.01
-        || (project.plate.depth - profile.bed_depth_mm).abs() > 0.01
-        || (project.plate.height - profile.bed_height_mm).abs() > 0.01
+    if project.printer_id == X2D_ID {
+        let profile = printer_profile(&project.printer_id)?;
+        let height_ok = (project.plate.height - profile.bed_height_mm).abs() <= 0.01
+            || (project.plate.height - 260.0).abs() <= 0.01;
+        if (project.plate.width - profile.bed_width_mm).abs() > 0.01
+            || (project.plate.depth - profile.bed_depth_mm).abs() > 0.01
+            || !height_ok
+        {
+            return Err(CoreError::Message(format!(
+                "The plate is {}×{}×{} mm, but the {} build volume is {}×{}×{} mm.",
+                project.plate.width,
+                project.plate.depth,
+                project.plate.height,
+                profile.name,
+                profile.bed_width_mm,
+                profile.bed_depth_mm,
+                profile.bed_height_mm
+            )));
+        }
+    } else if project.printer_id.trim().is_empty()
+        || !project.plate.width.is_finite()
+        || !project.plate.depth.is_finite()
+        || !project.plate.height.is_finite()
+        || project.plate.width <= 0.0
+        || project.plate.depth <= 0.0
+        || project.plate.height <= 0.0
     {
-        return Err(CoreError::Message(format!(
-            "The plate is {}×{}×{} mm, but the {} build volume is {}×{}×{} mm.",
-            project.plate.width,
-            project.plate.depth,
-            project.plate.height,
-            profile.name,
-            profile.bed_width_mm,
-            profile.bed_depth_mm,
-            profile.bed_height_mm
-        )));
+        return Err(CoreError::Message(
+            "Choose a printer from the profile library. The plate size has to be a positive number of millimetres."
+                .into(),
+        ));
     }
     if project.filaments.is_empty() {
         return Err(CoreError::Message(
@@ -316,7 +332,7 @@ mod tests {
     fn default_project_is_a_valid_x2d_pla_job() {
         let project = Project::default_x2d().unwrap();
         validate_project(&project).unwrap();
-        assert_eq!(project.plate.height, 260.0);
+        assert_eq!(project.plate.height, 261.0);
         assert_eq!(project.filaments[0].material, "PLA");
         assert_eq!(project.process["layer_height"], 0.2);
         assert_eq!(project.process["enable_support"], false);
