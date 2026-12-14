@@ -13,7 +13,8 @@ export type PaintMode =
   | "seam"
   | "fuzzy"
   | "color-1"
-  | "color-2";
+  | "color-2"
+  | "brim-ear";
 
 interface Props {
   project: Project;
@@ -23,7 +24,9 @@ interface Props {
   onSelect: (id: string | null) => void;
   onMove: (id: string, position: Vec3, commit: boolean) => void;
   onNudge: (id: string, position: Vec3, rotationDeg: Vec3) => void;
-  onPaint: (id: string, triangle: number) => void;
+  onPaint: (id: string, triangle: number, point: Vec3) => void;
+  onPaintCursor: (index: number) => void;
+  paintCursor: number;
   onPreviewError: (message: string) => void;
 }
 
@@ -36,6 +39,8 @@ export function Viewport({
   onMove,
   onNudge,
   onPaint,
+  onPaintCursor,
+  paintCursor,
   onPreviewError,
 }: Props) {
   const host = useRef<HTMLButtonElement>(null);
@@ -48,6 +53,8 @@ export function Viewport({
     onMove,
     onNudge,
     onPaint,
+    onPaintCursor,
+    paintCursor,
     onPreviewError,
   });
   state.current = {
@@ -59,6 +66,8 @@ export function Viewport({
     onMove,
     onNudge,
     onPaint,
+    onPaintCursor,
+    paintCursor,
     onPreviewError,
   };
 
@@ -182,12 +191,17 @@ export function Viewport({
         );
         material.emissiveIntensity =
           object.id === state.current.selectedId ? 0.25 : 0;
-        const signature = `${object.supportPaint.length}:${object.seamPaint.length}:${object.fuzzyPaint.length}:${object.colorPaint.length}:${object.supportPaint.at(-1)?.triangle ?? ""}:${object.colorPaint.at(-1)?.triangle ?? ""}`;
+        const cursor =
+          state.current.paintMode !== "off" &&
+          object.id === state.current.selectedId
+            ? state.current.paintCursor
+            : -1;
+        const signature = `${object.supportPaint.length}:${object.seamPaint.length}:${object.fuzzyPaint.length}:${object.colorPaint.length}:${object.brimEars.length}:${cursor}:${object.supportPaint.at(-1)?.triangle ?? ""}`;
         if (
           mesh.userData.paintSig !== signature &&
           mesh.geometry.getAttribute("position")
         ) {
-          paintVertices(mesh, object);
+          paintVertices(mesh, object, cursor);
           mesh.userData.paintSig = signature;
         }
       }
@@ -215,8 +229,9 @@ export function Viewport({
       const id = hits[0]?.object.userData.id as string | undefined;
       if (state.current.paintMode !== "off") {
         const triangle = hits[0]?.faceIndex;
-        if (id && triangle != null) {
-          state.current.onPaint(id, triangle);
+        if (id && triangle != null && hits[0]) {
+          const point = hits[0].point;
+          state.current.onPaint(id, triangle, [point.x, point.y, point.z]);
         }
         return;
       }
@@ -281,13 +296,44 @@ export function Viewport({
         return;
       }
       const id = state.current.selectedId;
-      if (!id || state.current.paintMode !== "off") {
+      if (!id) {
         return;
       }
       const object = state.current.project.objects.find(
         (item) => item.id === id,
       );
       if (!object) {
+        return;
+      }
+      if (state.current.paintMode !== "off") {
+        const mesh = meshes.get(id);
+        const count = (mesh?.geometry.getAttribute("position")?.count ?? 0) / 3;
+        if (count < 1) {
+          return;
+        }
+        const cursor = ((state.current.paintCursor % count) + count) % count;
+        if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+          event.preventDefault();
+          state.current.onPaintCursor((cursor + 1) % count);
+          return;
+        }
+        if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+          event.preventDefault();
+          state.current.onPaintCursor((cursor - 1 + count) % count);
+          return;
+        }
+        if (event.key === "Enter" && mesh) {
+          event.preventDefault();
+          const attr = mesh.geometry.getAttribute("position");
+          const base = cursor * 3;
+          const local = new THREE.Vector3(
+            (attr.getX(base) + attr.getX(base + 1) + attr.getX(base + 2)) / 3,
+            (attr.getY(base) + attr.getY(base + 1) + attr.getY(base + 2)) / 3,
+            (attr.getZ(base) + attr.getZ(base + 1) + attr.getZ(base + 2)) / 3,
+          );
+          local.applyMatrix4(mesh.matrix);
+          state.current.onPaint(id, cursor, [local.x, local.y, local.z]);
+        }
         return;
       }
       const step = event.shiftKey ? 10 : 1;
@@ -333,7 +379,7 @@ export function Viewport({
   );
 }
 
-function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
+function paintVertices(mesh: THREE.Mesh, object: ModelObject, cursor: number) {
   const position = mesh.geometry.getAttribute("position");
   if (!position) {
     return;
@@ -364,6 +410,9 @@ function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
   for (const triangle of object.fuzzyPaint) {
     tint(triangle, 0.55, 0.35, 0.75);
   }
+  if (cursor >= 0) {
+    tint(cursor, 1, 0.85, 0.2);
+  }
   for (const facet of object.colorPaint) {
     tint(
       facet.triangle,
@@ -375,11 +424,12 @@ function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
   mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const material = mesh.material as THREE.MeshStandardMaterial;
   material.vertexColors =
+    cursor >= 0 ||
     object.supportPaint.length +
       object.seamPaint.length +
       object.fuzzyPaint.length +
       object.colorPaint.length >
-    0;
+      0;
   material.needsUpdate = true;
 }
 

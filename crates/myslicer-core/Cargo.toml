@@ -9,6 +9,7 @@ description = "Project model, mesh IO, and print-setting preparation for MySlice
 
 [dependencies]
 manifold-rust = "0.19.8"
+ttf-parser = "0.25"
 quick-xml = "0.37"
 serde.workspace = true
 serde_json.workspace = true

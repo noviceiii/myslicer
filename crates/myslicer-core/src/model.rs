@@ -81,6 +81,9 @@ pub struct ModelObject {
     /// `slic3rpe:mmu_segmentation`.
     #[serde(default)]
     pub color_paint: Vec<FacetPaint>,
+    /// Mouse-ear brim points in the mesh's own coordinates: x, y, z, radius.
+    #[serde(default)]
+    pub brim_ears: Vec<BrimEar>,
     /// Inclusive Z bands, in millimeters from the bed, with a layer height.
     #[serde(default)]
     pub layer_bands: Vec<LayerBand>,
@@ -99,6 +102,15 @@ pub struct LayerBand {
     pub z_low: f64,
     pub z_high: f64,
     pub height: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BrimEar {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub radius: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -138,7 +150,7 @@ impl Project {
 pub fn validate_project(project: &Project) -> CoreResult<()> {
     if project.version != 1 {
         return Err(CoreError::Message(format!(
-            "This project uses version {}, and MySlicer 0.1.3 opens version 1.",
+            "This project uses version {}, and MySlicer 0.1.4 opens version 1.",
             project.version
         )));
     }
@@ -244,6 +256,19 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
                 )));
             }
         }
+        for ear in &object.brim_ears {
+            if ![ear.x, ear.y, ear.z, ear.radius]
+                .into_iter()
+                .all(f64::is_finite)
+                || ear.radius <= 0.0
+                || ear.radius > 40.0
+            {
+                return Err(CoreError::Message(format!(
+                    "A brim ear on '{}' needs a radius between 0 and 40 mm.",
+                    object.name
+                )));
+            }
+        }
         for band in &object.layer_bands {
             if !band.z_low.is_finite() || !band.z_high.is_finite() || !band.height.is_finite() {
                 return Err(CoreError::Message(format!(
@@ -335,6 +360,7 @@ mod tests {
             seam_paint: Vec::new(),
             fuzzy_paint: Vec::new(),
             color_paint: Vec::new(),
+            brim_ears: Vec::new(),
             layer_bands: Vec::new(),
         }
     }

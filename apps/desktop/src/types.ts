@@ -12,7 +12,7 @@ export interface Setting {
   label: string;
   description: string;
   level: "basic" | "advanced" | string;
-  kind: "number" | "bool" | "enum" | string;
+  kind: "number" | "bool" | "enum" | "text" | string;
   default: number | boolean | string;
   orca: string;
   unit?: string;
@@ -50,6 +50,7 @@ export interface ModelObject {
   seamPaint: number[];
   fuzzyPaint: number[];
   colorPaint: Array<{ triangle: number; state: number }>;
+  brimEars: Array<{ x: number; y: number; z: number; radius: number }>;
   layerBands: Array<{ zLow: number; zHigh: number; height: number }>;
 }
 

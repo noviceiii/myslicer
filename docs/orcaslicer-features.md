@@ -2,7 +2,7 @@
 
 Source: OrcaSlicer 2.5.3 (`40c05129f566f3aef354ef4f9a6b3761fc678365`) and the wiki table of contents at <https://www.orcaslicer.com/wiki> as fetched on 14 December 2026. Names below are the wiki's own groups. Nothing here is added because it "sounds like a slicer feature."
 
-Status: **done** means MySlicer 0.1.3 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
+Status: **done** means MySlicer 0.1.4 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
 
 ## Prepare
 
@@ -16,13 +16,13 @@ Status: **done** means MySlicer 0.1.3 exposes it. **planned** means the bundled 
 | Lay on face | planned | Lay flat uses the bounding box, not a clicked face. |
 | Split to objects / parts, instances | planned | One mesh per imported object. |
 | Variable layer height | done | Z bands on the selected object. They are written to `Metadata/Slic3r_PE_layer_heights_profile.txt` in the 3MF the engine slices. |
-| Cut and Boolean | done | Cut keeps both sides. Boolean is union, subtract, or intersect through Manifold, including non-convex meshes. |
+| Cut and Boolean | done | Cut keeps both sides. Boolean is union, subtract, or intersect through Manifold. An open mesh is closed by filling boundary loops before the boolean, then repaired with Manifold's robust import if it is still not a solid. |
 | Measure | done | Reports size, volume, and triangle count for the selection. |
-| Emboss | done | Raises 3×5 block letters on the top of the selection and unites them with the solid. |
+| Emboss | done | Raises Roboto outlines, extruded by Manifold, on the top of the selection. |
 | Simplify / fix model | planned | The engine repairs on slice. There is no separate fix button. |
 | Support and seam painting | done | Click faces in the viewport. Support paint is stored as Orca's `slic3rpe:custom_supports` nibbles (`4` enforcer, `8` blocker). Seam uses `slic3rpe:custom_seam`. |
 | Fuzzy-skin and color painting | done | Fuzzy paint is `slic3rpe:fuzzy_skin`. Color paint is `slic3rpe:mmu_segmentation` for filament 1 or 2. Painting fuzzy switches the style to painted only. |
-| Brim-ear painting | planned | Brim ears are still not painted. |
+| Brim-ear painting | done | Click, or move the paint cursor and press Enter. Points are stored as Orca mouse ears (`Metadata/brim_ear_points.txt`) and the brim type switches to mouse ears. |
 | Assemble / assembly view | planned | |
 | Emboss, SVG, image, texture displacement | out of scope | These are modeling tools. The X2D workflow starts from a mesh. |
 
@@ -82,7 +82,7 @@ Status: **done** means MySlicer 0.1.3 exposes it. **planned** means the bundled 
 | Presets PLA, PETG, ABS, ASA, TPU | done | Chosen by name. Temperatures stay inside the X2D limits. |
 | Nozzle and bed temperature, including first layer | done | Nozzle and bed are basic. First layer is advanced. |
 | Flow ratio, retraction length and speed | done | Advanced. |
-| Pressure advance, chamber temperature, volumetric limit | planned | The X2D chamber limit is shown on the printer profile, not as a free number that can exceed 65 °C. |
+| Adaptive pressure advance | done | Advanced filament settings: the switch, the measurement triplets, and the within-feature switch. The chamber limit stays on the printer profile. |
 | Filament inventory and color | done | A separate Filament page, not mixed into the process list. |
 
 ## Multimaterial and AMS

@@ -29,8 +29,8 @@ pub use gcode::{parse_layer, LayerPreview, Segment};
 pub use geometry::{seat_on_bed, threemf_transform, transform_point, world_bounds, Bounds, Vec3};
 pub use meshops::{bake_mesh, cut_at_z, mesh_boolean, mesh_volume, parse_boolean_op, BooleanOp};
 pub use model::{
-    is_hex_color, validate_project, FacetPaint, Filament, LayerBand, ModelObject, Plate, Project,
-    FILAMENT_MATERIALS,
+    is_hex_color, validate_project, BrimEar, FacetPaint, Filament, LayerBand, ModelObject, Plate,
+    Project, FILAMENT_MATERIALS,
 };
 pub use orient::lay_flat_rotation;
 pub use package::{pack_project, unpack_project, SessionDir};

@@ -111,6 +111,11 @@ pub fn slice_project(
                 .iter()
                 .map(|paint| (paint.triangle, paint.state))
                 .collect(),
+            brim_ears: object
+                .brim_ears
+                .iter()
+                .map(|ear| [ear.x, ear.y, ear.z, ear.radius])
+                .collect(),
             layer_profile,
         });
     }
@@ -280,6 +285,7 @@ mod tests {
             seam_paint: Vec::new(),
             fuzzy_paint: Vec::new(),
             color_paint: Vec::new(),
+            brim_ears: Vec::new(),
             layer_bands: Vec::new(),
         });
         let engine = root.join("orca-slicer");

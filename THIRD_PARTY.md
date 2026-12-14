@@ -25,7 +25,9 @@ The Bambu cloud HTTP API is unofficial. Requests are the documented login, prefe
 | React, Vite, TypeScript | User interface | MIT |
 | three.js | Plate viewport | MIT |
 | occt-import-js 0.0.23 | STEP tessellation (OpenCascade) | LGPL-2.1 |
-| manifold-rust 0.19.8 | Mesh booleans, including non-convex solids | Apache-2.0 |
+| manifold-rust 0.19.8 | Mesh booleans, hole repair, and text extrusion | Apache-2.0 |
+| ttf-parser 0.25 | Roboto outline reading for emboss | MIT OR Apache-2.0 |
+| Roboto Regular | Emboss typeface, `crates/myslicer-core/fonts/` | Apache-2.0 |
 | serde, serde_json, thiserror | Data and errors | MIT OR Apache-2.0 |
 | zip | 3MF and project packages | MIT |
 | quick-xml | 3MF model XML | MIT |

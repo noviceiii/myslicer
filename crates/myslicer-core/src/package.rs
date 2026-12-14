@@ -165,6 +165,7 @@ mod tests {
             seam_paint: Vec::new(),
             fuzzy_paint: Vec::new(),
             color_paint: Vec::new(),
+            brim_ears: Vec::new(),
             layer_bands: Vec::new(),
         });
         let packed = root.join("demo.myslicer");

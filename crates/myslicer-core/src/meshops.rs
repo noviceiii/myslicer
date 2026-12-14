@@ -91,7 +91,7 @@ pub fn mesh_volume(triangles: &[Triangle]) -> CoreResult<f64> {
 
 fn soup_to_manifold(triangles: &[Triangle]) -> CoreResult<manifold_rust::manifold::Manifold> {
     use manifold_rust::manifold::Manifold;
-    use manifold_rust::types::{Error, MeshGLP};
+    use manifold_rust::types::Error;
     use std::collections::HashMap;
 
     if triangles.is_empty() {
@@ -136,23 +136,117 @@ fn soup_to_manifold(triangles: &[Triangle]) -> CoreResult<manifold_rust::manifol
             chunk.swap(1, 2);
         }
     }
-    let mesh = MeshGLP::<f64, u32> {
-        num_prop: 3,
-        vert_properties: verts,
-        tri_verts: indices,
-        ..MeshGLP::default()
-    };
-    let solid = Manifold::from_mesh_glp(&mesh);
-    if solid.status() != Error::NoError || solid.is_empty() {
-        return Err(CoreError::Message(format!(
-            "Manifold could not build a solid from this mesh ({:?}).",
-            solid.status()
-        )));
+    if let Some(solid) = import_solid(&verts, &indices) {
+        return Ok(solid);
     }
-    Ok(solid)
+    let mut closed = indices.clone();
+    if fill_boundary_loops(&mut closed) {
+        if let Some(solid) = import_solid(&verts, &closed) {
+            return Ok(solid);
+        }
+    }
+    let robust = Manifold::from_mesh_glp_robust(&mesh_gl(&verts, &indices));
+    if robust.status() == Error::NoError && !robust.is_empty() && robust.volume() > 1e-6 {
+        return Ok(robust);
+    }
+    Err(CoreError::Message(format!(
+        "Manifold could not repair this mesh into a solid ({:?}). Close the holes in your CAD app if the part is still open.",
+        robust.status()
+    )))
 }
 
-fn manifold_to_soup(solid: &manifold_rust::manifold::Manifold) -> CoreResult<Mesh> {
+fn mesh_gl(verts: &[f64], indices: &[u32]) -> manifold_rust::types::MeshGLP<f64, u32> {
+    use manifold_rust::types::MeshGLP;
+    MeshGLP {
+        num_prop: 3,
+        vert_properties: verts.to_vec(),
+        tri_verts: indices.to_vec(),
+        ..MeshGLP::default()
+    }
+}
+
+fn import_solid(verts: &[f64], indices: &[u32]) -> Option<manifold_rust::manifold::Manifold> {
+    use manifold_rust::manifold::Manifold;
+    use manifold_rust::types::Error;
+    let solid = Manifold::from_mesh_glp(&mesh_gl(verts, indices));
+    if solid.status() == Error::NoError && !solid.is_empty() && solid.volume() > 1e-6 {
+        Some(solid)
+    } else {
+        None
+    }
+}
+
+/// Fans each open boundary loop. This is the same hole close a mesh repair
+/// does for a single missing face.
+fn fill_boundary_loops(indices: &mut Vec<u32>) -> bool {
+    use std::collections::HashMap;
+    let (tris, _) = indices.as_chunks::<3>();
+    let mut grouped: HashMap<(u32, u32), Vec<(u32, u32)>> = HashMap::new();
+    for tri in tris {
+        for edge in 0..3 {
+            let start = tri[edge];
+            let end = tri[(edge + 1) % 3];
+            let key = if start <= end {
+                (start, end)
+            } else {
+                (end, start)
+            };
+            grouped.entry(key).or_default().push((start, end));
+        }
+    }
+    let mut links: HashMap<u32, Vec<u32>> = HashMap::new();
+    for instances in grouped.into_values() {
+        if instances.len() == 1 {
+            let (start, end) = instances[0];
+            links.entry(start).or_default().push(end);
+        }
+    }
+    if links.is_empty() {
+        return false;
+    }
+    let mut added = Vec::new();
+    let mut guard = 0;
+    while let Some(start) = links.keys().next().copied() {
+        guard += 1;
+        if guard > 10_000 {
+            break;
+        }
+        let mut loop_idx = Vec::new();
+        let mut cursor = start;
+        let mut closed = false;
+        for _ in 0..links.len() + 1 {
+            let Some(nexts) = links.get_mut(&cursor) else {
+                break;
+            };
+            let Some(next) = nexts.pop() else {
+                links.remove(&cursor);
+                break;
+            };
+            if nexts.is_empty() {
+                links.remove(&cursor);
+            }
+            loop_idx.push(cursor);
+            cursor = next;
+            if cursor == start {
+                closed = true;
+                break;
+            }
+        }
+        if closed && loop_idx.len() >= 3 {
+            for index in 1..loop_idx.len() - 1 {
+                // Opposite the boundary walk, so the new face cancels the open edges.
+                added.extend([loop_idx[0], loop_idx[index + 1], loop_idx[index]]);
+            }
+        }
+    }
+    if added.is_empty() {
+        return false;
+    }
+    indices.extend(added);
+    true
+}
+
+pub(crate) fn manifold_to_soup(solid: &manifold_rust::manifold::Manifold) -> CoreResult<Mesh> {
     use manifold_rust::types::Error;
     if solid.status() != Error::NoError || solid.is_empty() {
         return Err(CoreError::Message(
@@ -494,6 +588,14 @@ mod tests {
         let extra = translate(&cube_triangles(4.0), [14.0, 0.0, 0.0]);
         let joined = mesh_boolean(&bitten, &extra, BooleanOp::Union).unwrap();
         assert!((mesh_volume(&joined).unwrap() - 1000.0).abs() < 8.0);
+    }
+
+    #[test]
+    fn repairs_a_cube_that_is_missing_a_face() {
+        let mut open = cube_triangles(10.0);
+        open.truncate(10);
+        let volume = mesh_volume(&open).unwrap();
+        assert!((volume - 1000.0).abs() < 8.0, "repaired volume {volume}");
     }
 
     #[test]

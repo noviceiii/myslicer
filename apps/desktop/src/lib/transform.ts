@@ -37,6 +37,39 @@ function rotate(rotationDeg: Vec3, vector: Vec3): Vec3 {
   ];
 }
 
+export function localPoint(object: ModelObject, world: Vec3): Vec3 {
+  const delta: Vec3 = [
+    world[0] - object.position[0],
+    world[1] - object.position[1],
+    world[2] - object.position[2],
+  ];
+  const unrotated = unrotate(object.rotationDeg, delta);
+  return [
+    unrotated[0] / object.scale[0] + object.center[0],
+    unrotated[1] / object.scale[1] + object.center[1],
+    unrotated[2] / object.scale[2] + object.center[2],
+  ];
+}
+
+function unrotate(rotationDeg: Vec3, vector: Vec3): Vec3 {
+  const x = (rotationDeg[0] * Math.PI) / 180;
+  const y = (rotationDeg[1] * Math.PI) / 180;
+  const z = (rotationDeg[2] * Math.PI) / 180;
+  const cz = Math.cos(z);
+  const sz = Math.sin(z);
+  const x2 = vector[0] * cz + vector[1] * sz;
+  const y2 = -vector[0] * sz + vector[1] * cz;
+  const z2 = vector[2];
+  const cy = Math.cos(y);
+  const sy = Math.sin(y);
+  const x1 = x2 * cy - z2 * sy;
+  const z1 = x2 * sy + z2 * cy;
+  const y1 = y2;
+  const cx = Math.cos(x);
+  const sx = Math.sin(x);
+  return [x1, y1 * cx + z1 * sx, -y1 * sx + z1 * cx];
+}
+
 export function objectPoint(object: ModelObject, point: Vec3): Vec3 {
   return transformPoint(
     point,

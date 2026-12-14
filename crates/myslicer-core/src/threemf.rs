@@ -20,6 +20,8 @@ pub struct MeshObject {
     pub seam_paint: Vec<u32>,
     pub fuzzy_paint: Vec<u32>,
     pub color_paint: Vec<(u32, u8)>,
+    /// x, y, z, radius in the mesh coordinates, before the build transform.
+    pub brim_ears: Vec<[f64; 4]>,
     /// Orca layer-height profile as repeating `z, height` pairs.
     pub layer_profile: Vec<f64>,
 }
@@ -34,6 +36,7 @@ impl MeshObject {
             seam_paint: Vec::new(),
             fuzzy_paint: Vec::new(),
             color_paint: Vec::new(),
+            brim_ears: Vec::new(),
             layer_profile: Vec::new(),
         }
     }
@@ -64,6 +67,10 @@ pub fn write_3mf(path: &Path, objects: &[MeshObject]) -> CoreResult<()> {
             &profile,
             opts,
         )?;
+    }
+    let ears = brim_ear_text(objects);
+    if !ears.is_empty() {
+        write_entry(&mut zip, "Metadata/brim_ear_points.txt", &ears, opts)?;
     }
     zip.finish()
         .map_err(|error| CoreError::Message(format!("Could not finish the 3MF: {error}")))?;
@@ -197,6 +204,34 @@ fn hex_digit(nibble: u32) -> String {
         char::from(b'A' + nibble as u8 - 10)
     };
     ch.to_string()
+}
+
+fn brim_ear_text(objects: &[MeshObject]) -> String {
+    let mut body = String::new();
+    for (index, object) in objects.iter().enumerate() {
+        if object.brim_ears.is_empty() {
+            continue;
+        }
+        body.push_str(&format!("object_id={}|", index + 1));
+        for (ear_index, ear) in object.brim_ears.iter().enumerate() {
+            if ear_index > 0 {
+                body.push(' ');
+            }
+            body.push_str(&format!(
+                "{} {} {} {}",
+                fmt(ear[0]),
+                fmt(ear[1]),
+                fmt(ear[2]),
+                fmt(ear[3])
+            ));
+        }
+        body.push('\n');
+    }
+    if body.is_empty() {
+        String::new()
+    } else {
+        format!("brim_points_format_version=0\n{body}")
+    }
 }
 
 fn layer_profile_text(objects: &[MeshObject]) -> String {

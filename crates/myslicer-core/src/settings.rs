@@ -89,6 +89,14 @@ pub fn validate_values(
                     )));
                 }
             }
+            "text" => {
+                if !value.is_string() {
+                    return Err(CoreError::Message(format!(
+                        "{} must be text.",
+                        setting.label
+                    )));
+                }
+            }
             "number" => {
                 let Some(number) = value.as_f64() else {
                     return Err(CoreError::Message(format!(
@@ -160,7 +168,7 @@ fn format_orca(setting: &Setting, value: &Value) -> CoreResult<String> {
         } else {
             "0".into()
         }),
-        "enum" => Ok(value.as_str().unwrap_or_default().to_string()),
+        "enum" | "text" => Ok(value.as_str().unwrap_or_default().to_string()),
         "number" => {
             let number = value.as_f64().unwrap_or(0.0);
             let text = if (number - number.round()).abs() < 1e-9 {

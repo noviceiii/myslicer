@@ -216,6 +216,7 @@
       "orca": "brim_type",
       "options": [
         { "value": "auto_brim", "label": "Auto" },
+        { "value": "brim_ears", "label": "Mouse ears" },
         { "value": "brim", "label": "Brim" },
         { "value": "no_brim", "label": "None" }
       ]
@@ -416,6 +417,39 @@
       "step": 0.01,
       "default": 1,
       "orca": "filament_flow_ratio"
+    },
+    {
+      "id": "adaptive_pressure_advance",
+      "scope": "filament",
+      "group": "Pressure advance",
+      "label": "Adaptive pressure advance",
+      "description": "Varies pressure advance with flow and acceleration. Enter the measured triplets below. Off until you have calibrated it.",
+      "level": "advanced",
+      "kind": "bool",
+      "default": false,
+      "orca": "adaptive_pressure_advance"
+    },
+    {
+      "id": "adaptive_pressure_advance_model",
+      "scope": "filament",
+      "group": "Pressure advance",
+      "label": "Adaptive PA measurements",
+      "description": "One triplet per line: pressure advance, volumetric flow (mm³/s), acceleration (mm/s²). Example: 0.04,3.96,3000",
+      "level": "advanced",
+      "kind": "text",
+      "default": "0,0,0",
+      "orca": "adaptive_pressure_advance_model"
+    },
+    {
+      "id": "adaptive_pressure_advance_overhangs",
+      "scope": "filament",
+      "group": "Pressure advance",
+      "label": "Adaptive PA inside a feature",
+      "description": "Also change pressure advance when flow changes inside one line, such as an overhang.",
+      "level": "advanced",
+      "kind": "bool",
+      "default": false,
+      "orca": "adaptive_pressure_advance_overhangs"
     },
     {
       "id": "retraction_length",

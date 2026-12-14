@@ -4,7 +4,7 @@ import { api, inDesktop } from "./api";
 import { commit, historyOf, redo, undo, type History } from "./lib/history";
 import { searchSettings } from "./lib/search";
 import { decodeBase64, tessellateStep } from "./lib/step";
-import { footprint, outsidePlate } from "./lib/transform";
+import { footprint, localPoint, outsidePlate } from "./lib/transform";
 import type { PaintMode } from "./view/Viewport";
 import type {
   AppConfig,
@@ -34,6 +34,8 @@ export function App() {
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [paintMode, setPaintMode] = useState<PaintMode>("off");
+  const [paintCursor, setPaintCursor] = useState(0);
+  const [earRadius, setEarRadius] = useState(8);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [query, setQuery] = useState("");
   const [palette, setPalette] = useState(false);
@@ -277,7 +279,7 @@ export function App() {
     setSelectedId(imported[0]?.object.id ?? null);
   }
 
-  function paintFacet(id: string, triangle: number) {
+  function paintFacet(id: string, triangle: number, point: Vec3) {
     edit((current) => {
       const mode = paintMode;
       let supportType = current.process.support_type;
@@ -292,12 +294,17 @@ export function App() {
       ) {
         fuzzySkin = "none";
       }
+      let brimType = current.process.brim_type;
+      if (mode === "brim-ear") {
+        brimType = "brim_ears";
+      }
       return {
         ...current,
         process: {
           ...current.process,
           support_type: supportType,
           fuzzy_skin: fuzzySkin,
+          brim_type: brimType,
         },
         objects: current.objects.map((object) => {
           if (object.id !== id) return object;
@@ -310,6 +317,16 @@ export function App() {
             return object.fuzzyPaint.includes(triangle)
               ? object
               : { ...object, fuzzyPaint: [...object.fuzzyPaint, triangle] };
+          }
+          if (mode === "brim-ear") {
+            const here = localPoint(object, point);
+            return {
+              ...object,
+              brimEars: [
+                ...object.brimEars,
+                { x: here[0], y: here[1], z: here[2], radius: earRadius },
+              ],
+            };
           }
           if (mode === "color-1" || mode === "color-2") {
             const state = mode === "color-2" ? 2 : 1;
@@ -614,6 +631,8 @@ export function App() {
                     }))
                   }
                   onPaint={paintFacet}
+                  onPaintCursor={setPaintCursor}
+                  paintCursor={paintCursor}
                   onPreviewError={setError}
                 />
               </Suspense>
@@ -760,6 +779,8 @@ export function App() {
                   );
                 });
               }}
+              earRadius={earRadius}
+              onEarRadius={setEarRadius}
               onEmboss={(text, depth) => {
                 if (!selected) return;
                 void run(async () => {
@@ -783,6 +804,7 @@ export function App() {
                           seamPaint: [],
                           fuzzyPaint: [],
                           colorPaint: [],
+                          brimEars: [],
                         }
                       : object,
                   ),
@@ -950,6 +972,8 @@ function PrepareInspector(props: {
   onClearPaint: () => void;
   onMeasure: () => void;
   onEmboss: (text: string, depth: number) => void;
+  earRadius: number;
+  onEarRadius: (radius: number) => void;
   onCut: (worldZ: number) => void;
   onBoolean: (
     operation: "union" | "difference" | "intersection",
@@ -1079,6 +1103,13 @@ function PrepareInspector(props: {
             >
               Color 2
             </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "brim-ear"}
+              onClick={() => props.onPaintMode("brim-ear")}
+            >
+              Brim ear
+            </button>
             <button type="button" onClick={() => props.onPaintMode("off")}>
               Move
             </button>
@@ -1090,9 +1121,25 @@ function PrepareInspector(props: {
             {props.selected.supportPaint.length} support,{" "}
             {props.selected.seamPaint.length} seam,{" "}
             {props.selected.fuzzyPaint.length} fuzzy,{" "}
-            {props.selected.colorPaint.length} color. Green enforces, red
-            blocks, blue is the seam, purple is fuzzy skin.
+            {props.selected.colorPaint.length} color,{" "}
+            {props.selected.brimEars.length} brim ears. Arrow keys move the
+            paint cursor and Enter paints it. Green enforces, red blocks, blue
+            is the seam, purple is fuzzy skin.
           </p>
+          <label className="field">
+            <span>Brim ear radius (mm)</span>
+            <input
+              aria-label="Brim ear radius"
+              type="number"
+              min={1}
+              max={40}
+              step={0.5}
+              value={props.earRadius}
+              onChange={(event) =>
+                props.onEarRadius(Number(event.target.value))
+              }
+            />
+          </label>
           <h3>Measure and emboss</h3>
           <div className="row">
             <button type="button" onClick={props.onMeasure}>
@@ -1108,7 +1155,7 @@ function PrepareInspector(props: {
             <input
               aria-label="Emboss text"
               value={embossText}
-              maxLength={24}
+              maxLength={32}
               onChange={(event) => setEmbossText(event.target.value)}
             />
           </label>
@@ -1406,6 +1453,14 @@ function SettingControl({
             </option>
           ))}
         </select>
+      ) : null}
+      {setting.kind === "text" ? (
+        <input
+          id={id}
+          type="text"
+          value={typeof value === "string" ? value : String(setting.default)}
+          onChange={(event) => onChange(event.target.value)}
+        />
       ) : null}
       {setting.kind === "number" ? (
         <input

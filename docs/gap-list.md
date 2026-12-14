@@ -21,7 +21,7 @@ Compared with Bambu Studio and with the OrcaSlicer 2.5.3 wiki. Status is updated
 | G15 | Belt printers and IDEX/IQEX parallel copy | P3 | Out of scope. The product is the X2D. |
 | G16 | Klipper, PrusaLink, and OctoPrint device pages | P3 | Out of scope. The device page speaks Bambu LAN and cloud. |
 | G17 | MakerWorld publish and plugin store | P3 | Out of scope. Those are OrcaSlicer's services, not the X2D print path. |
-| G18 | Keyboard-only 3D viewport | P2 | Done in 0.1.3 for nudging. Focus the plate, then arrow keys move, Page Up and Page Down change height, and bracket keys rotate. Orbit stays on the pointer. |
+| G18 | Keyboard-only 3D viewport | P2 | Done in 0.1.4. Arrow keys nudge, or move the paint cursor when a paint tool is on. Enter paints the highlighted triangle. Orbit stays on the pointer. |
 | G4b | Decoded RTSP video | P2 | Done in 0.1.2 as MJPEG decoded by ffmpeg. The X2D camera port is still the enclosed-printer assumption (RTSPS 322). |
 
 When a row changes, edit this file in the same commit.

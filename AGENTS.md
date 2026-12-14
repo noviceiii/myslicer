@@ -4,7 +4,7 @@ Notes for coding agents working in this repository.
 
 ## What this project is
 
-MySlicer 0.1.3 is a cross-platform desktop slicer for the Bambu Lab X2D, licensed AGPL-3.0-only. macOS is the first fully working target. The slicer is OrcaSlicer 2.5.3 in `third_party/OrcaSlicer`, built with `npm run build:engine` and copied into the app. Do not replace that submodule with a binary.
+MySlicer 0.1.4 is a cross-platform desktop slicer for the Bambu Lab X2D, licensed AGPL-3.0-only. macOS is the first fully working target. The slicer is OrcaSlicer 2.5.3 in `third_party/OrcaSlicer`, built with `npm run build:engine` and copied into the app. Do not replace that submodule with a binary.
 
 ## Stack
 
@@ -45,7 +45,7 @@ Do not add bash-only scripts for steps Windows developers must run. npm and carg
 - Settings that reach OrcaSlicer come from `shared/settings-catalog.json`. Add a key only when it is a real Orca/PrusaSlicer option.
 - Object transforms are defined once. Rust and TypeScript both test `shared/fixtures/transforms.json`.
 - Secrets (access codes, cloud tokens) go through `state.rs`. Do not log them. Camera and ffmpeg errors pass through `redact`.
-- Version is `0.1.3` in the workspace and the UI package. Tags are plain `x.y.z`, with no `v` prefix.
+- Version is `0.1.4` in the workspace and the UI package. Tags are plain `x.y.z`, with no `v` prefix.
 
 ## Pitfalls
 
