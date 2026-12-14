@@ -9,7 +9,7 @@ This note records the design rules MySlicer 0.1.0 follows, what is painful in Ba
 **Nielsen's heuristics, applied to this window.**
 
 - Visibility of status: the top bar says whether OrcaSlicer was found and whether a printer is connected. Slice progress is the button label "Slicing with OrcaSlicer…". A printer error from MQTT is a banner, not a silent badge.
-- Match the real world: the plate is the X2D main-nozzle volume, 256 × 256 × 260 mm, front-left origin, Z up. Filament names are PLA, PETG, ABS, ASA, and TPU.
+- Match the real world: the default plate is the X2D volume from the OrcaSlicer 0.4 mm nozzle preset, 256 × 256 × 261 mm, front-left origin, Z up. Filament names are PLA, PETG, ABS, ASA, and TPU.
 - User control: undo and redo cover project edits, including a drag. Delete removes the selection. Slice does not start a print by itself.
 - Consistency: Prepare, Preview, Printers, and Filament are the only top-level places. macOS and Windows share them. Shortcuts use Command on macOS and Ctrl on Windows (`CmdOrCtrl` in the menu).
 - Error prevention: an object past the plate edge is called out before slicing. Arrange reports names that do not fit instead of stacking them. A missing OrcaSlicer path is described, not replaced with a fake toolpath.

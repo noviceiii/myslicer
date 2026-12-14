@@ -26,4 +26,4 @@ Add a test next to the logic you change. Rust tests cover meshes, placement, the
 
 ## Versioning
 
-The version in the workspace and in `apps/desktop/package.json` is `x.y.z`, currently `0.1.5`. Release tags are the same text with no `v` prefix. Pushing a tag such as `0.1.1` runs the release workflow. Read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before participating.
+The version in the workspace and in `apps/desktop/package.json` is `x.y.z`, currently `0.1.6`. Release tags are the same text with no `v` prefix. Pushing a tag such as `0.1.1` runs the release workflow. Read [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before participating.

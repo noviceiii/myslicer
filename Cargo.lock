@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "myslicer-bambu"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "md5",
  "native-tls",
@@ -2233,7 +2233,7 @@ dependencies = [
 
 [[package]]
 name = "myslicer-core"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "manifold-rust",
  "quick-xml 0.37.5",
@@ -2247,7 +2247,7 @@ dependencies = [
 
 [[package]]
 name = "myslicer-desktop"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "base64 0.22.1",
  "directories",
@@ -2265,7 +2265,7 @@ dependencies = [
 
 [[package]]
 name = "myslicer-slicer"
-version = "0.1.5"
+version = "0.1.6"
 dependencies = [
  "myslicer-core",
  "serde_json",

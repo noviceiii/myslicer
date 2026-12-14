@@ -129,11 +129,16 @@ jobs:
       - name: Attach bundles to the GitHub release
         uses: softprops/action-gh-release@v2
         with:
-          draft: true
-          name: MySlicer ${{ github.ref_name }}
+          draft: false
+          prerelease: true
+          name: MySlicer ${{ github.ref_name }} (alpha)
           body: |
-            MySlicer ${{ github.ref_name }} is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
-            macOS and Windows artifacts are signed when the repository secrets in docs/development.md are set. Otherwise they are unsigned.
+            MySlicer ${{ github.ref_name }} is an alpha build. It is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
+
+            macOS: open the disk image and drag MySlicer to Applications. Gatekeeper warns because the build is unsigned unless the Apple signing secrets are set.
+            Windows: run the installer. SmartScreen warns because the build is unsigned unless the Windows signing secret is set.
+
+            Install notes and the source build are in the README.
           files: target/release/upload/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

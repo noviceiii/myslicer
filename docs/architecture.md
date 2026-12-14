@@ -1,6 +1,6 @@
 # Architecture
 
-MySlicer 0.1.0 is a Tauri desktop app. Rust owns files, slicing, and printers. The window owns interaction and undo. They share one project JSON shape and one settings catalog.
+MySlicer 0.1.6 is a Tauri desktop app. Rust owns files, slicing, and printers. The window owns interaction and undo. They share one project JSON shape and one settings catalog.
 
 ```mermaid
 flowchart LR
@@ -80,7 +80,7 @@ Discovery listens on UDP 2021, which is the port current printers announce on. T
 
 A project is version 1:
 
-- `plate` — X2D main nozzle, 256 × 256 × 260 mm, origin front-left.
+- `plate` — default Bambu Lab X2D, 256 × 256 × 261 mm from the OrcaSlicer 0.4 mm nozzle preset, origin front-left. Projects saved at 260 mm still open. Other machines use the bed from the vendor library.
 - `objects[]` — STL path, center, bounds, position, rotation in degrees, scale, filament index.
 - `process` — catalog ids to JSON values.
 - `filaments[]` — material, `#RRGGBB` color, optional spool id, filament settings.
@@ -169,10 +169,18 @@ The X2D profile records the published main-nozzle volume, 300 °C nozzle, 120 °
 
 **Consequences:** The first bundle job on a runner is a long C++ build. Later jobs reuse the cache. Developers run `npm run build:engine` once. The app prefers that bundled binary over any OrcaSlicer that happens to be installed.
 
+## Printer connectors
+
+A connector reports what it can do: discovery, LAN connect, cloud sign-in, status, upload, start, pause, stop, camera, and AMS slots. The window shows cloud, camera, and AMS controls only when those flags are set.
+
+`BambuConnector` in `crates/myslicer-bambu` is the first implementation. It uses the LAN MQTT client, FTPS upload, SSDP discovery, and the cloud HTTP calls already in that crate. A later vendor is a new crate that implements `PrinterConnector` and `PrinterSession`. Moonraker, OctoPrint, and PrusaLink are the likely next protocols. They are not implemented.
+
+Machine beds, filament names, and process names are read from OrcaSlicer's vendor indexes under `resources/profiles`. The built-in X2D profile remains the default when a project does not name another machine. Its height is 261 mm, matching `Bambu Lab X2D 0.4 nozzle.json`.
+
 ## Open risks
 
 - No X2D was on the network used to write this version. LAN commands match the published protocol and pass against local stand-ins. A real printer can still reject the FTPS session or the `project_file` body.
 - The X2D camera might not be RTSPS on port 322. The snapshot fails visibly if it is not.
-- OrcaSlicer may not ship an X2D preset yet. Slicing then uses bed limits plus OrcaSlicer's default start G-code, which may not be the X2D's.
+- OrcaSlicer ships a Bambu Lab X2D machine model. Slicing without a selected preset still uses the plate size plus OrcaSlicer's default start G-code.
 - Cloud endpoints can change without notice. Failures include the HTTP status.
 - Release builds are unsigned. Gatekeeper and SmartScreen will warn until the steps in [development.md](development.md) are followed.

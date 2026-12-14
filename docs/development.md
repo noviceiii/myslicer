@@ -42,7 +42,7 @@ npm run dev
 
 Apple Silicon is the CI target (`macos-latest`). An Intel Mac can build too. The release workflow does not cross-compile a universal binary.
 
-A private repository's included Actions minutes are not enough for several full OrcaSlicer builds at once. When the budget is spent, jobs fail immediately with "an Actions budget is preventing further use." Raise the spending limit, then re-run the 0.1.5 CI and Release workflows. Each tag starts a second engine build on top of the pull-request bundle job.
+This repository is public, so GitHub-hosted Actions minutes for it are not billed as a private-repo allowance. A tag push still starts a full engine build in addition to the pull-request bundle job.
 
 ### Sign and notarize a Mac build
 

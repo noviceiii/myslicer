@@ -322,6 +322,32 @@ mod tests {
     }
 
     #[test]
+    fn orca_vendor_library_includes_x2d_and_another_vendor() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../third_party/OrcaSlicer/resources/profiles");
+        if !root.join("BBL.json").is_file() {
+            return;
+        }
+        let library = load_profile_library(&root).unwrap();
+        let x2d = library
+            .machines
+            .iter()
+            .find(|machine| machine.name == "Bambu Lab X2D")
+            .expect("X2D");
+        assert_eq!(x2d.bed_height_mm, 261.0);
+        assert!(x2d.filament_count > 0);
+        assert!(library
+            .machines
+            .iter()
+            .any(|machine| machine.vendor != x2d.vendor));
+        assert!(
+            library.errors.len() < library.machines.len(),
+            "vendor errors: {:?}",
+            library.errors
+        );
+    }
+
+    #[test]
     fn orca_x2d_nozzle_preset_is_256_by_256_by_261() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(
             "../../third_party/OrcaSlicer/resources/profiles/BBL/machine/Bambu Lab X2D 0.4 nozzle.json",

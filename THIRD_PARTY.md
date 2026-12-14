@@ -46,6 +46,5 @@ Exact versions are in `Cargo.lock` and `package-lock.json`.
 
 ## Not included
 
-- OpenCascade / `occt-import-js` (LGPL-2.1 for OpenCascade). STEP import is deferred so this version does not ship that WASM module.
-- CuraEngine (LGPLv3). Not used. Bambu printers want the Orca/Bambu 3MF package, which OrcaSlicer already writes.
-- ffmpeg. Optional and user-installed, for one camera JPEG. It is not bundled.
+- CuraEngine (LGPLv3). Not used. The sliced file is the 3MF package OrcaSlicer writes.
+- ffmpeg. Optional and installed by the user, for chamber stills and the live view. It is not bundled.
