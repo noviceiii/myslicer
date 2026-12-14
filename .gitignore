@@ -12,6 +12,7 @@ Thumbs.db
 .env.*
 !.env.example
 apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/engine/
 apps/desktop/src-tauri/target/
 coverage/
 playwright-report/

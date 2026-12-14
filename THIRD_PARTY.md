@@ -1,14 +1,12 @@
 # Third-party software
 
-MySlicer's own source is MIT, in [LICENSE](LICENSE). The programs and libraries below are used as named, and their licenses stay with them.
+MySlicer is AGPL-3.0-only. The license text is [LICENSE](LICENSE).
 
 ## Slicing engine
 
-OrcaSlicer, and the libslic3r code it inherited from Bambu Studio, PrusaSlicer, and Slic3r, is GNU Affero General Public License version 3.
+OrcaSlicer 2.5.3, commit `40c05129f566f3aef354ef4f9a6b3761fc678365`, is a git submodule at `third_party/OrcaSlicer`. It is GNU AGPL version 3, the same license as this repository. libslic3r came to OrcaSlicer through Bambu Studio, PrusaSlicer, and Slic3r, also AGPL-3.0.
 
-MySlicer does not copy that source, does not link it, and does not ship the OrcaSlicer binary. The app builds a 3MF and a few JSON overrides, then starts the OrcaSlicer executable the user installed, with arguments and with files as the only interface. The FSF treats two programs that communicate at arm's length through a command line as separate works. That is the approach used here.
-
-If a later version vendors OrcaSlicer, links libslic3r, or ships a modified OrcaSlicer binary, the combined work that is distributed must be released under AGPL-3.0, with the corresponding source. Do not add that dependency under the MIT license.
+The app builds that source with the upstream `build_release_macos.sh`, `build_win.bat`, or `build_linux.sh`, then runs the resulting executable as a bundled program. Corresponding source is this repository plus the pinned submodule. Do not replace the submodule with a binary-only drop.
 
 OrcaSlicer: <https://github.com/OrcaSlicer/OrcaSlicer> (AGPL-3.0).
 

@@ -13,6 +13,7 @@ pub enum SlicerError {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineSource {
+    Bundled,
     Setting,
     Install,
     Path,
@@ -38,9 +39,25 @@ pub fn command_args(input: &Path, settings: &str, filaments: &str, output: &Path
     ]
 }
 
+/// Bundled copies of the OrcaSlicer 2.5.3 engine that ship inside the app.
+pub fn bundled_engine_candidates(dirs: &[PathBuf]) -> Vec<PathBuf> {
+    let mut paths = Vec::new();
+    for dir in dirs {
+        paths.push(dir.join("engine/OrcaSlicer.app/Contents/MacOS/OrcaSlicer"));
+        paths.push(dir.join("engine/orca-slicer.exe"));
+        paths.push(dir.join("engine/orca-slicer"));
+        paths.push(dir.join("OrcaSlicer.app/Contents/MacOS/OrcaSlicer"));
+    }
+    paths
+}
+
 /// `explicit` is the path from Settings. If it is set and missing, this fails
-/// instead of quietly using another binary.
-pub fn resolve_engine(explicit: Option<&Path>) -> Result<ResolvedEngine, SlicerError> {
+/// instead of quietly using another binary. `bundled` is searched before any
+/// copy the developer installed on the machine.
+pub fn resolve_engine(
+    explicit: Option<&Path>,
+    bundled: &[PathBuf],
+) -> Result<ResolvedEngine, SlicerError> {
     if let Some(path) = explicit {
         if path.is_file() {
             return Ok(ResolvedEngine {
@@ -49,9 +66,17 @@ pub fn resolve_engine(explicit: Option<&Path>) -> Result<ResolvedEngine, SlicerE
             });
         }
         return Err(SlicerError::Message(format!(
-            "The slicer path {} does not point to a file. Install OrcaSlicer, or pick the OrcaSlicer executable in Settings.",
+            "The slicer path {} does not point to a file. Build the bundled engine with npm run build:engine, or pick the executable in Settings.",
             path.display()
         )));
+    }
+    for candidate in bundled {
+        if candidate.is_file() {
+            return Ok(ResolvedEngine {
+                path: candidate.clone(),
+                source: EngineSource::Bundled,
+            });
+        }
     }
     for candidate in default_install_candidates() {
         if candidate.is_file() {
@@ -70,7 +95,7 @@ pub fn resolve_engine(explicit: Option<&Path>) -> Result<ResolvedEngine, SlicerE
         }
     }
     Err(SlicerError::Message(
-        "OrcaSlicer was not found. Install it from https://github.com/OrcaSlicer/OrcaSlicer/releases and either leave it in the default location or set the executable path in Settings. MySlicer slices by running OrcaSlicer; it does not include the slicer."
+        "The bundled OrcaSlicer 2.5.3 engine is not in this app build. On a developer machine, run npm run build:engine, then npm run dev again. MySlicer does not download a separate slicer."
             .into(),
     ))
 }
@@ -234,7 +259,7 @@ mod tests {
     #[test]
     fn a_missing_explicit_path_is_an_error() {
         let missing = std::env::temp_dir().join("myslicer-no-such-orca");
-        let error = resolve_engine(Some(&missing)).unwrap_err();
+        let error = resolve_engine(Some(&missing), &[]).unwrap_err();
         assert!(error.to_string().contains("does not point to a file"));
     }
 
@@ -247,6 +272,19 @@ mod tests {
         std::fs::write(&bin, b"#!/bin/sh\n").unwrap();
         let found = search_path(&dir.display().to_string(), &["orca-slicer"]).unwrap();
         assert_eq!(found, bin);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bundled_engine_wins_over_a_path_install() {
+        let dir = std::env::temp_dir().join(format!("myslicer-bundle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let bundled = dir.join("engine/orca-slicer");
+        std::fs::create_dir_all(bundled.parent().unwrap()).unwrap();
+        std::fs::write(&bundled, b"engine").unwrap();
+        let resolved = resolve_engine(None, std::slice::from_ref(&bundled)).unwrap();
+        assert_eq!(resolved.source, EngineSource::Bundled);
+        assert_eq!(resolved.path, bundled);
         let _ = std::fs::remove_dir_all(dir);
     }
 

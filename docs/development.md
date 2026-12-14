@@ -20,7 +20,14 @@ The same workspace builds the Mac app and the Windows app. Commands below are `n
    export OPENSSL_DIR="$(brew --prefix openssl@3)"
    ```
 
-5. Install OrcaSlicer if you want to slice, from <https://github.com/OrcaSlicer/OrcaSlicer/releases>. The default path the app checks is `/Applications/OrcaSlicer.app/Contents/MacOS/OrcaSlicer`.
+5. Fetch the engine and build it once. This compiles OrcaSlicer 2.5.3 from `third_party/OrcaSlicer`:
+
+   ```text
+   git submodule update --init --depth 1
+   npm run build:engine
+   ```
+
+   The result is copied to `apps/desktop/src-tauri/engine`, which Git does not track. CI does this build and caches it.
 6. Optional: `ffmpeg` on `PATH` for a chamber snapshot.
 
 Then, in this repo:
@@ -54,7 +61,7 @@ Tauri's own bundler can do this when `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PAS
 3. Install Node 22.
 4. Install WebView2 if it is not already present. Current Windows 11 installs include it.
 5. OpenSSL is compiled from source on Windows by the `vendored` feature of the `openssl` crate. You do not need a separate OpenSSL install. The first build is slower because of that.
-6. Install OrcaSlicer. The app looks in `C:\Program Files\OrcaSlicer\orca-slicer.exe` and under `%LOCALAPPDATA%\Programs\OrcaSlicer\`.
+6. Build the engine with `npm run build:engine`. That runs `build_win.bat -ds` inside `third_party\OrcaSlicer` and copies the executable into `apps\desktop\src-tauri\engine`.
 
 In PowerShell, from this repo:
 

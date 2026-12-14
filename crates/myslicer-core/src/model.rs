@@ -16,9 +16,29 @@ pub struct Project {
     pub name: String,
     pub printer_id: String,
     pub plate: Plate,
+    #[serde(default = "default_work_plates")]
+    pub plates: Vec<WorkPlate>,
     pub objects: Vec<ModelObject>,
     pub process: BTreeMap<String, Value>,
     pub filaments: Vec<Filament>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkPlate {
+    pub id: String,
+    pub name: String,
+}
+
+fn default_work_plates() -> Vec<WorkPlate> {
+    vec![WorkPlate {
+        id: "plate-1".into(),
+        name: "Plate 1".into(),
+    }]
+}
+
+fn default_plate_id() -> String {
+    "plate-1".into()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -45,6 +65,8 @@ pub struct ModelObject {
     pub bounds_min: [f64; 3],
     pub bounds_max: [f64; 3],
     pub filament_index: usize,
+    #[serde(default = "default_plate_id")]
+    pub plate_id: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -73,6 +95,7 @@ impl Project {
                 height: profile.bed_height_mm,
                 origin: "front-left".into(),
             },
+            plates: default_work_plates(),
             objects: Vec::new(),
             process: defaults_for(&cat, "process"),
             filaments: vec![filament],
@@ -129,7 +152,24 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
         }
         validate_values(&cat, "filament", &filament.settings)?;
     }
+    for plate in &project.plates {
+        if plate.id.trim().is_empty() || plate.name.trim().is_empty() {
+            return Err(CoreError::Message(
+                "Every plate needs an id and a name.".into(),
+            ));
+        }
+    }
     for object in &project.objects {
+        if !project
+            .plates
+            .iter()
+            .any(|plate| plate.id == object.plate_id)
+        {
+            return Err(CoreError::Message(format!(
+                "'{}' is on plate '{}', which is not in this project.",
+                object.name, object.plate_id
+            )));
+        }
         if object.filament_index >= project.filaments.len() {
             return Err(CoreError::Message(format!(
                 "'{}' points at a filament that is not on this project.",
@@ -160,6 +200,16 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
     Ok(())
 }
 
+impl Project {
+    pub fn objects_on_plate(&self, plate_id: &str) -> Vec<ModelObject> {
+        self.objects
+            .iter()
+            .filter(|object| object.plate_id == plate_id)
+            .cloned()
+            .collect()
+    }
+}
+
 pub fn is_hex_color(value: &str) -> bool {
     let bytes = value.as_bytes();
     bytes.len() == 7 && bytes[0] == b'#' && bytes[1..].iter().all(|byte| byte.is_ascii_hexdigit())
@@ -185,5 +235,34 @@ mod tests {
         project.filaments[0].color = "red".into();
         let message = validate_project(&project).unwrap_err().to_string();
         assert!(message.contains("#RRGGBB"));
+    }
+
+    #[test]
+    fn objects_stay_on_their_plate() {
+        let mut project = Project::default_x2d().unwrap();
+        project.plates.push(WorkPlate {
+            id: "plate-2".into(),
+            name: "Plate 2".into(),
+        });
+        project.objects.push(sample_object("a", "plate-1"));
+        project.objects.push(sample_object("b", "plate-2"));
+        assert_eq!(project.objects_on_plate("plate-2").len(), 1);
+        assert_eq!(project.objects_on_plate("plate-2")[0].name, "b");
+    }
+
+    fn sample_object(name: &str, plate_id: &str) -> ModelObject {
+        ModelObject {
+            id: name.into(),
+            name: name.into(),
+            source_path: "models/x.stl".into(),
+            position: [0.0, 0.0, 0.0],
+            rotation_deg: [0.0, 0.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            center: [0.0, 0.0, 0.0],
+            bounds_min: [0.0, 0.0, 0.0],
+            bounds_max: [1.0, 1.0, 1.0],
+            filament_index: 0,
+            plate_id: plate_id.into(),
+        }
     }
 }

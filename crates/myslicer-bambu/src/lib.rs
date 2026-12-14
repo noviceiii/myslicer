@@ -19,8 +19,8 @@ mod ssdp;
 
 pub use camera::{capture_snapshot, explain_ffmpeg_failure, ffmpeg_args, rtsps_url};
 pub use cloud::{
-    devices, login_code, login_password, CloudDevice, CloudHttp, LoginOutcome, Region, SignedIn,
-    UreqHttp,
+    devices, login_code, login_password, login_tfa, CloudDevice, CloudHttp, LoginOutcome, Region,
+    SignedIn, UreqHttp,
 };
 pub use commands::{ams_mapping, prepare_project_file, PreparedSend};
 pub use connection::{handshake, LanClient, MqttEndpoint};

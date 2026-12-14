@@ -45,6 +45,7 @@ export interface ModelObject {
   boundsMin: Vec3;
   boundsMax: Vec3;
   filamentIndex: number;
+  plateId: string;
 }
 
 export interface Filament {
@@ -55,11 +56,17 @@ export interface Filament {
   settings: Record<string, number | boolean | string>;
 }
 
+export interface WorkPlate {
+  id: string;
+  name: string;
+}
+
 export interface Project {
   version: number;
   name: string;
   printerId: string;
   plate: Plate;
+  plates: WorkPlate[];
   objects: ModelObject[];
   process: Record<string, number | boolean | string>;
   filaments: Filament[];

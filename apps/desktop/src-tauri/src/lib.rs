@@ -44,6 +44,7 @@ pub fn run() {
             commands::send_print,
             commands::cloud_login,
             commands::cloud_submit_code,
+            commands::cloud_submit_tfa,
             commands::cloud_devices,
             commands::save_spool,
             commands::delete_spool,

@@ -60,7 +60,8 @@ export const api = {
     command<{ project: Project; previews: ImportedModel[] }>("open_project", {
       path,
     }),
-  slice: (project: Project) => command<SliceReport>("slice", { project }),
+  slice: (project: Project, plateId: string) =>
+    command<SliceReport>("slice", { project, plateId }),
   previewLayer: (path: string, layer: number) =>
     command<{
       layerIndex: number;
@@ -114,14 +115,23 @@ export const api = {
     slots: number[],
   ) => command<void>("send_print", { serial, filePath, plate, slots }),
   cloudLogin: (region: string, account: string, password: string) =>
-    command<{ signedIn: boolean; codeSent: boolean; message: string }>(
-      "cloud_login",
-      {
-        region,
-        account,
-        password,
-      },
-    ),
+    command<{
+      signedIn: boolean;
+      codeSent: boolean;
+      authenticator: boolean;
+      tfaKey: string;
+      message: string;
+    }>("cloud_login", {
+      region,
+      account,
+      password,
+    }),
+  cloudTfa: (region: string, tfaKey: string, code: string) =>
+    command<{ signedIn: boolean; message: string }>("cloud_submit_tfa", {
+      region,
+      tfaKey,
+      code,
+    }),
   cloudCode: (region: string, account: string, code: string) =>
     command<{ signedIn: boolean; codeSent: boolean; message: string }>(
       "cloud_submit_code",

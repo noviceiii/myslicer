@@ -6,7 +6,8 @@ mod engine;
 mod job;
 
 pub use engine::{
-    command_args, default_install_candidates, find_named_presets, resolve_engine, search_path,
-    CommandRunner, EngineSource, ResolvedEngine, RunOutput, SlicerError, SystemRunner,
+    bundled_engine_candidates, command_args, default_install_candidates, find_named_presets,
+    resolve_engine, search_path, CommandRunner, EngineSource, ResolvedEngine, RunOutput,
+    SlicerError, SystemRunner,
 };
 pub use job::{slice_project, SliceReport};

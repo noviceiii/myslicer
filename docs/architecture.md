@@ -159,6 +159,16 @@ The X2D profile records the published main-nozzle volume, 300 °C nozzle, 120 °
 
 **Why:** OrcaSlicer's multi-plate files are a Bambu extension. Writing that format incorrectly would send the wrong plate to the printer.
 
+### ADR-008 — Bundle OrcaSlicer and use AGPL-3.0
+
+**Status:** accepted for 0.1.1.
+
+**Decision:** Pin OrcaSlicer 2.5.3 at `40c05129f566f3aef354ef4f9a6b3761fc678365` as the submodule `third_party/OrcaSlicer`. CI builds it with the upstream scripts and copies the result into the app bundle. MySlicer is AGPL-3.0-only.
+
+**Why:** The distributed app has to slice without a second install. Shipping the engine makes the combined work a covered work under AGPL section 5. An MIT license would be wrong. Building from the pinned source, and caching `deps/build` and `build` in CI, keeps the binary reproducible.
+
+**Consequences:** The first bundle job on a runner is a long C++ build. Later jobs reuse the cache. Developers run `npm run build:engine` once. The app prefers that bundled binary over any OrcaSlicer that happens to be installed.
+
 ## Open risks
 
 - No X2D was on the network used to write this version. LAN commands match the published protocol and pass against local stand-ins. A real printer can still reject the FTPS session or the `project_file` body.

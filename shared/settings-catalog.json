@@ -161,8 +161,8 @@
       "default": "tree(auto)",
       "orca": "support_type",
       "options": [
-        { "value": "tree(auto)", "label": "Tree" },
-        { "value": "normal", "label": "Normal" }
+        { "value": "tree(auto)", "label": "Tree, automatic" },
+        { "value": "normal(auto)", "label": "Normal, automatic" }
       ]
     },
     {
@@ -190,6 +190,17 @@
       "kind": "bool",
       "default": false,
       "orca": "support_on_build_plate_only"
+    },
+    {
+      "id": "support_critical_regions_only",
+      "scope": "process",
+      "group": "Support",
+      "label": "Only critical overhangs",
+      "description": "With tree supports, only hold up sharp tails and cantilevers. Leaves more of the part untouched.",
+      "level": "advanced",
+      "kind": "bool",
+      "default": false,
+      "orca": "support_critical_regions_only"
     },
     {
       "id": "brim_type",

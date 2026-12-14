@@ -233,6 +233,7 @@ mod tests {
             bounds_min: [0.0, 0.0, 0.0],
             bounds_max: [20.0, 20.0, 20.0],
             filament_index: 0,
+            plate_id: "plate-1".into(),
         });
         let engine = root.join("orca-slicer");
         std::fs::write(&engine, b"not really executed").unwrap();

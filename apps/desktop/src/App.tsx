@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import catalogFile from "../../../shared/settings-catalog.json";
 import { api, inDesktop } from "./api";
 import { commit, historyOf, redo, undo, type History } from "./lib/history";
@@ -18,7 +18,9 @@ import type {
   Spool,
   Vec3,
 } from "./types";
-import { Viewport } from "./view/Viewport";
+const Viewport = lazy(() =>
+  import("./view/Viewport").then((module) => ({ default: module.Viewport })),
+);
 
 const catalog = catalogFile as Catalog;
 
@@ -42,6 +44,8 @@ export function App() {
   const [printers, setPrinters] = useState<SavedPrinter[]>([]);
   const [status, setStatus] = useState<PrinterStatus | null>(null);
   const [connected, setConnected] = useState(false);
+  const [activePlate, setActivePlate] = useState("plate-1");
+  const previousPrintState = useRef<string | null>(null);
   const [layer, setLayer] = useState(0);
   const [layerView, setLayerView] = useState<string>(
     "Slice the plate to preview toolpaths.",
@@ -58,8 +62,9 @@ export function App() {
 
   useEffect(() => {
     if (!inDesktop()) {
-      setError(
-        "Open MySlicer from the desktop app. The browser preview cannot reach the slicer or a printer.",
+      setHistory(historyOf(demoProject()));
+      setNotice(
+        "This window is the interface only. Printer, cloud, and slicing commands run in the desktop app.",
       );
       return;
     }
@@ -89,6 +94,16 @@ export function App() {
         .then((next) => {
           setStatus(next.status);
           setConnected(next.connected);
+          const stateName = next.status?.gcodeState ?? null;
+          const previous = previousPrintState.current;
+          if (
+            previous &&
+            previous !== stateName &&
+            (stateName === "FINISH" || stateName === "FAILED")
+          ) {
+            void notifyJob(stateName, next.status?.subtaskName ?? "");
+          }
+          previousPrintState.current = stateName;
           if (next.error) {
             setError(next.error);
           }
@@ -229,7 +244,10 @@ export function App() {
     });
     edit((current) => ({
       ...current,
-      objects: [...current.objects, ...imported.map((item) => item.object)],
+      objects: [
+        ...current.objects,
+        ...imported.map((item) => ({ ...item.object, plateId: activePlate })),
+      ],
     }));
     setSelectedId(imported[0]?.object.id ?? null);
     setMode("prepare");
@@ -288,13 +306,16 @@ export function App() {
 
   async function onSlice() {
     if (!project) return;
-    if (project.objects.length === 0) {
-      setError("Add a model to the plate before slicing.");
+    const onPlate = project.objects.filter(
+      (object) => object.plateId === activePlate,
+    );
+    if (onPlate.length === 0) {
+      setError("Add a model to this plate before slicing.");
       return;
     }
-    setBusy("Slicing with OrcaSlicer…");
+    setBusy("Slicing with the bundled engine…");
     await run(async () => {
-      const report = await api.slice(project);
+      const report = await api.slice(project, activePlate);
       setSlice(report);
       setMode("preview");
       setLayer(0);
@@ -368,9 +389,20 @@ export function App() {
         </button>
         <div
           className={`chip ${engine?.found ? "ok" : "warn"}`}
-          title={engine?.message}
+          title={
+            engine?.message ??
+            "The slicing engine ships inside the desktop build."
+          }
         >
-          {engine?.found ? "OrcaSlicer ready" : "Slicer not found"}
+          {engine == null
+            ? inDesktop()
+              ? "Checking engine"
+              : "Preview"
+            : engine.found
+              ? engine.source === "bundled"
+                ? "Engine bundled"
+                : "Engine ready"
+              : "Engine not built"}
         </div>
         <div className="chip">
           {connected ? (status?.gcodeState ?? "Connected") : "No printer"}
@@ -421,14 +453,61 @@ export function App() {
         </nav>
         <main className="stage">
           {mode === "prepare" && project ? (
-            <Viewport
-              project={project}
-              previews={previews}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              onMove={moveObject}
-              onPreviewError={setError}
-            />
+            <div className="prepare">
+              <div className="plates" role="tablist" aria-label="Build plates">
+                {(project.plates ?? [{ id: "plate-1", name: "Plate 1" }]).map(
+                  (plate) => (
+                    <button
+                      key={plate.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={plate.id === activePlate}
+                      onClick={() => setActivePlate(plate.id)}
+                    >
+                      {plate.name}
+                    </button>
+                  ),
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = `plate-${(project.plates?.length ?? 1) + 1}`;
+                    edit((current) => ({
+                      ...current,
+                      plates: [
+                        ...(current.plates ?? []),
+                        {
+                          id,
+                          name: `Plate ${(current.plates?.length ?? 1) + 1}`,
+                        },
+                      ],
+                    }));
+                    setActivePlate(id);
+                  }}
+                >
+                  Add plate
+                </button>
+              </div>
+              <Suspense
+                fallback={
+                  <p className="viewport-fallback">Opening the plate…</p>
+                }
+              >
+                <Viewport
+                  project={{
+                    ...project,
+                    objects: project.objects.filter(
+                      (object) => object.plateId === activePlate,
+                    ),
+                  }}
+                  previews={previews}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                  onMove={moveObject}
+                  onPreviewError={setError}
+                />
+              </Suspense>
+            </div>
           ) : null}
           {mode === "preview" ? (
             <Preview
@@ -960,7 +1039,38 @@ function Printers(props: {
     email: "",
     password: "",
     code: "",
+    tfaKey: "",
+    authenticatorCode: "",
   });
+  const [watching, setWatching] = useState(false);
+  const [frame, setFrame] = useState<string | null>(null);
+  useEffect(() => {
+    const serial = props.printers[0]?.serial;
+    if (!watching || !serial) {
+      return;
+    }
+    let stop = false;
+    const tick = () => {
+      void api
+        .camera(serial)
+        .then((encoded) => {
+          if (!stop) {
+            setFrame(`data:image/jpeg;base64,${encoded}`);
+          }
+        })
+        .catch((reason: unknown) => {
+          if (!stop) {
+            props.onError(messageOf(reason));
+          }
+        });
+    };
+    tick();
+    const timer = window.setInterval(tick, 4000);
+    return () => {
+      stop = true;
+      window.clearInterval(timer);
+    };
+  }, [watching, props]);
   const [devices, setDevices] = useState<
     Array<{
       serial: string;
@@ -1162,12 +1272,36 @@ function Printers(props: {
           Connect to see progress, temperatures, and pause, resume, or stop.
         </p>
       )}
+      <section>
+        <h3>Chamber camera</h3>
+        <p>
+          Still frames from the printer, refreshed every few seconds. Install
+          ffmpeg for this view.
+        </p>
+        <button type="button" onClick={() => setWatching((value) => !value)}>
+          {watching ? "Stop camera" : "Show camera"}
+        </button>
+        {frame ? (
+          <img className="camera-still" alt="Chamber camera" src={frame} />
+        ) : null}
+      </section>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           void api
             .cloudLogin(account.region, account.email, account.password)
-            .then((result) => props.onNotice(result.message))
+            .then((result) => {
+              props.onNotice(result.message);
+              if (result.authenticator) {
+                setAccount((current) => ({
+                  ...current,
+                  tfaKey: result.tfaKey,
+                  password: "",
+                }));
+              } else if (result.signedIn) {
+                setAccount((current) => ({ ...current, password: "" }));
+              }
+            })
             .catch((reason: unknown) => props.onError(messageOf(reason)));
         }}
       >
@@ -1226,6 +1360,38 @@ function Printers(props: {
         >
           Submit code
         </button>
+        {account.tfaKey ? (
+          <>
+            <label>
+              Authenticator code
+              <input
+                value={account.authenticatorCode}
+                onChange={(event) =>
+                  setAccount({
+                    ...account,
+                    authenticatorCode: event.target.value,
+                  })
+                }
+                autoComplete="one-time-code"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={() =>
+                void api
+                  .cloudTfa(
+                    account.region,
+                    account.tfaKey,
+                    account.authenticatorCode,
+                  )
+                  .then((result) => props.onNotice(result.message))
+                  .catch((reason: unknown) => props.onError(messageOf(reason)))
+              }
+            >
+              Submit authenticator code
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           onClick={() =>
@@ -1512,6 +1678,49 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
       </button>
     </div>
   );
+}
+
+function demoProject(): Project {
+  return {
+    version: 1,
+    name: "Untitled",
+    printerId: "bambu-x2d",
+    plate: { width: 256, depth: 256, height: 260, origin: "front-left" },
+    plates: [{ id: "plate-1", name: "Plate 1" }],
+    objects: [],
+    process: {
+      layer_height: 0.2,
+      wall_loops: 2,
+      sparse_infill_density: 15,
+      enable_support: false,
+      support_type: "tree(auto)",
+      support_threshold_angle: 30,
+      brim_type: "auto_brim",
+    },
+    filaments: [
+      {
+        id: "filament-1",
+        material: "PLA",
+        color: "#F4F4F0",
+        spoolId: null,
+        settings: { nozzle_temperature: 220, bed_temperature: 55 },
+      },
+    ],
+  };
+}
+
+async function notifyJob(stateName: string, job: string) {
+  const { isPermissionGranted, requestPermission, sendNotification } =
+    await import("@tauri-apps/plugin-notification");
+  let allowed = await isPermissionGranted();
+  if (!allowed) {
+    allowed = (await requestPermission()) === "granted";
+  }
+  if (!allowed) {
+    return;
+  }
+  const title = stateName === "FINISH" ? "Print finished" : "Print failed";
+  await sendNotification({ title, body: job || title });
 }
 
 function messageOf(reason: unknown): string {

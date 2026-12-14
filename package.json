@@ -1,13 +1,15 @@
 {
   "name": "myslicer",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
+  "license": "AGPL-3.0-only",
   "description": "Desktop slicer for Bambu Lab printers",
   "workspaces": [
     "apps/desktop"
   ],
   "scripts": {
     "dev": "npm run tauri --workspace @myslicer/desktop -- dev",
+    "build:engine": "node scripts/build-engine.mjs && node scripts/install-engine.mjs",
     "build": "npm run tauri --workspace @myslicer/desktop -- build",
     "test": "cargo test --workspace && npm run test --workspace @myslicer/desktop",
     "test:rust": "cargo test --workspace",

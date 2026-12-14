@@ -9,6 +9,7 @@ jobs:
   release:
     name: Release (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
     strategy:
       fail-fast: false
       matrix:
@@ -16,21 +17,23 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: "1.100.1"
-          components: rustfmt, clippy
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
+          package-manager-cache: false
 
-      - name: Install macOS OpenSSL
+      - name: Install macOS build tools
         if: runner.os == 'macOS'
-        run: brew install openssl@3 pkg-config
+        run: brew install openssl@3 pkg-config cmake ninja gettext libtool automake autoconf texinfo
 
       - name: Point the Mac build at Homebrew OpenSSL
         if: runner.os == 'macOS'
@@ -40,10 +43,24 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Cache the OrcaSlicer build
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/OrcaSlicer/deps/build
+            third_party/OrcaSlicer/build
+          key: orca-v2.5.3-${{ runner.os }}-${{ hashFiles('third_party/OrcaSlicer/CMakeLists.txt') }}
+
       - run: npm ci
+
+      - name: Build the bundled slicer engine
+        run: npm run build:engine
 
       - name: Build the desktop bundle
         run: npm run build
+
+      - name: Copy the engine into the app bundle
+        run: node scripts/install-engine.mjs --into apps/desktop/src-tauri/target/release/bundle
 
       - name: Attach bundles to the GitHub release
         uses: softprops/action-gh-release@v2
@@ -51,7 +68,8 @@ jobs:
           draft: true
           name: MySlicer ${{ github.ref_name }}
           body: |
-            Unsigned desktop builds for this tag. Signing steps are in docs/development.md.
+            MySlicer ${{ github.ref_name }} is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
+            These artifacts are unsigned unless you follow docs/development.md.
           files: apps/desktop/src-tauri/target/release/bundle/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

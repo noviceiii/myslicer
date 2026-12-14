@@ -1,39 +1,38 @@
 # MySlicer
 
-MySlicer is a desktop slicer for Bambu Lab printers, starting with the Bambu Lab X2D. Version 0.1.0 prepares a plate, slices it by running [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) as a separate program, and can monitor a printer on the LAN.
+MySlicer 0.1.1 is a desktop slicer for the Bambu Lab X2D. It is free software under [AGPL-3.0](LICENSE). The slicing engine is [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.3, built from the pinned submodule and shipped inside the app.
 
-The interface keeps everyday controls visible and puts the rest behind one advanced toggle, plus a setting search. The Mac build is the first fully working target. Windows uses the same code and the same CI job.
+Everyday settings stay on the prepare column. The rest open with one toggle, or with setting search.
 
-## What 0.1.0 does
+![Prepare](docs/images/prepare.png)
 
-- Import STL and 3MF, show them on the X2D plate, move, lay flat, seat on the bed, arrange, undo, and save a project.
-- Slice with the installed OrcaSlicer and read time and filament use from the result.
-- Discover printers on the LAN, save an access code in the system keychain, and pause, resume, stop, or send a sliced file.
-- Sign in to Bambu Cloud (password, or the emailed code when Bambu asks for one) and list bound printers.
-- Keep a filament shelf and map spools to AMS slots.
+## What you can do
 
-STEP files are not imported yet. See [docs/requirements.md](docs/requirements.md) for what is later.
+- Import STL or 3MF, add plates, move, lay flat, arrange, undo, and save a project.
+- Slice with the bundled engine and read time, filament use, and a layer of the toolpath.
+- Keep filament spools and map them to AMS slots.
+- Discover a printer, sign in to Bambu Cloud (password, email code, or authenticator code), watch the job, pause, resume, stop, and see the chamber camera as refreshed stills.
 
-## Build and run
+## Build
 
-Install the tools in [docs/development.md](docs/development.md), then:
+Mac, Windows, and the commands are in [docs/development.md](docs/development.md).
 
 ```text
+git submodule update --init --depth 1
 npm ci
 npm test
+npm run build:engine
 npm run dev
 ```
 
-`npm test` runs the Rust tests and the UI tests. `npm run dev` opens the desktop window. `npm run build` produces a Mac disk image or a Windows installer, depending on the machine.
-
-OrcaSlicer is not bundled. Install it, or set its executable path in the app. The license boundary is explained in [THIRD_PARTY.md](THIRD_PARTY.md).
+`npm run build:engine` is the long C++ build. CI caches it. `npm run dev` opens the window. `npm run build` makes the installer for the system you are on.
 
 ## Docs
 
-- [Research](docs/research.md)
-- [Use cases](docs/use-cases.md)
+- [Gaps still open](docs/gap-list.md)
+- [OrcaSlicer feature inventory](docs/orcaslicer-features.md)
 - [Requirements](docs/requirements.md)
 - [Architecture](docs/architecture.md)
-- [Development on macOS and Windows](docs/development.md)
 - [Contributing](CONTRIBUTING.md)
-- [Agent notes](AGENTS.md)
+- [Security](SECURITY.md)
+- [Code of conduct](CODE_OF_CONDUCT.md)

@@ -4,7 +4,7 @@ Notes for coding agents working in this repository.
 
 ## What this project is
 
-MySlicer 0.1.0 is a cross-platform desktop slicer for the Bambu Lab X2D. macOS is the first fully working target. Windows is built from the same workspace. The app does not link a slicer engine. It writes a 3MF and runs the OrcaSlicer executable.
+MySlicer 0.1.1 is a cross-platform desktop slicer for the Bambu Lab X2D, licensed AGPL-3.0-only. macOS is the first fully working target. The slicer is OrcaSlicer 2.5.3 in `third_party/OrcaSlicer`, built with `npm run build:engine` and copied into the app. Do not replace that submodule with a binary.
 
 ## Stack
 

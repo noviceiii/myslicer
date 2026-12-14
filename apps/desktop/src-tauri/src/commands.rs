@@ -2,17 +2,19 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use myslicer_bambu::{
-    capture_snapshot, devices, discover, login_code, login_password, prepare_project_file,
-    upload_ftps, LanClient, LoginOutcome, Region, UreqHttp,
+    capture_snapshot, devices, discover, login_code, login_password, login_tfa,
+    prepare_project_file, upload_ftps, LanClient, LoginOutcome, Region, UreqHttp,
 };
 use myslicer_core::{
     arrange, cube_triangles, lay_flat_rotation, new_id, pack_project, parse_layer, read_3mf_meshes,
     read_stl, read_zip_entry_ending_with, seat_on_bed, unpack_project, write_preview_mesh,
     write_stl, ArrangeItem, Mesh, ModelObject, Project,
 };
-use myslicer_slicer::{resolve_engine, slice_project, EngineSource, SystemRunner};
+use myslicer_slicer::{
+    bundled_engine_candidates, resolve_engine, slice_project, EngineSource, SystemRunner,
+};
 use serde::Serialize;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::state::{
     save_config, secret_get, secret_set, AmsLayout, AppState, SavedPrinter, SecretStore, Spool,
@@ -67,16 +69,36 @@ pub struct EngineStatus {
     pub preset: Option<String>,
 }
 
+fn bundled_dirs(app: &tauri::AppHandle) -> Vec<std::path::PathBuf> {
+    let mut dirs = Vec::new();
+    if let Ok(resource) = app.path().resource_dir() {
+        dirs.push(resource);
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        if let Some(parent) = exe.parent() {
+            dirs.push(parent.to_path_buf());
+            dirs.push(parent.join("../Resources"));
+        }
+    }
+    dirs.push(std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")));
+    dirs
+}
+
 #[tauri::command]
-pub fn engine_status(state: State<'_, AppState>) -> Result<EngineStatus, String> {
+pub fn engine_status(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<EngineStatus, String> {
     let data = lock_data(&state)?;
     let explicit = data.config.engine_path.as_deref().map(Path::new);
-    match resolve_engine(explicit) {
+    let bundled = bundled_engine_candidates(&bundled_dirs(&app));
+    match resolve_engine(explicit, &bundled) {
         Ok(resolved) => Ok(EngineStatus {
             found: true,
             path: Some(resolved.path.display().to_string()),
             source: Some(
                 match resolved.source {
+                    EngineSource::Bundled => "bundled",
                     EngineSource::Setting => "setting",
                     EngineSource::Install => "install",
                     EngineSource::Path => "path",
@@ -98,6 +120,7 @@ pub fn engine_status(state: State<'_, AppState>) -> Result<EngineStatus, String>
 
 #[tauri::command]
 pub fn set_engine_path(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     path: Option<String>,
 ) -> Result<EngineStatus, String> {
@@ -106,7 +129,7 @@ pub fn set_engine_path(
         data.config.engine_path = path.filter(|value| !value.trim().is_empty());
         save_config(&data)?;
     }
-    engine_status(state)
+    engine_status(app, state)
 }
 
 #[tauri::command]
@@ -269,6 +292,7 @@ fn store_mesh(
             bounds_min: bounds.min,
             bounds_max: bounds.max,
             filament_index: 0,
+            plate_id: "plate-1".into(),
         },
         preview_path: preview_path.display().to_string(),
     })
@@ -402,10 +426,22 @@ pub struct SliceReportDto {
 }
 
 #[tauri::command]
-pub fn slice(state: State<'_, AppState>, project: Project) -> Result<SliceReportDto, String> {
+pub fn slice(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    project: Project,
+    plate_id: Option<String>,
+) -> Result<SliceReportDto, String> {
     let data = lock_data(&state)?;
     let explicit = data.config.engine_path.as_deref().map(Path::new);
-    let engine = resolve_engine(explicit).map_err(|error| error.to_string())?;
+    let bundled = bundled_engine_candidates(&bundled_dirs(&app));
+    let engine = resolve_engine(explicit, &bundled).map_err(|error| error.to_string())?;
+    let plate_id = plate_id.unwrap_or_else(|| "plate-1".into());
+    let mut project = project;
+    project.objects.retain(|object| object.plate_id == plate_id);
+    if project.objects.is_empty() {
+        return Err(format!("Plate {plate_id} has no models to slice."));
+    }
     let preset = data.config.printer_preset.as_deref().map(Path::new);
     let work = data.session.join("slice");
     let report = slice_project(&project, &work, &engine.path, preset, &SystemRunner)
@@ -688,6 +724,8 @@ pub fn send_print(
 pub struct LoginDto {
     pub signed_in: bool,
     pub code_sent: bool,
+    pub authenticator: bool,
+    pub tfa_key: String,
     pub message: String,
 }
 
@@ -706,13 +744,24 @@ pub fn cloud_login(
         LoginOutcome::CodeSent => Ok(LoginDto {
             signed_in: false,
             code_sent: true,
+            authenticator: false,
+            tfa_key: String::new(),
             message: "Bambu emailed a sign-in code. Enter it to finish.".into(),
+        }),
+        LoginOutcome::Authenticator { tfa_key } => Ok(LoginDto {
+            signed_in: false,
+            code_sent: false,
+            authenticator: true,
+            tfa_key,
+            message: "Enter the code from your authenticator app.".into(),
         }),
         LoginOutcome::SignedIn(session) => {
             store_cloud(&state, region, &session)?;
             Ok(LoginDto {
                 signed_in: true,
                 code_sent: false,
+                authenticator: false,
+                tfa_key: String::new(),
                 message: "Signed in to Bambu Cloud. The password was not saved.".into(),
             })
         }
@@ -734,7 +783,30 @@ pub fn cloud_submit_code(
     Ok(LoginDto {
         signed_in: true,
         code_sent: false,
+        authenticator: false,
+        tfa_key: String::new(),
         message: "Signed in to Bambu Cloud.".into(),
+    })
+}
+
+#[tauri::command]
+pub fn cloud_submit_tfa(
+    state: State<'_, AppState>,
+    region: String,
+    tfa_key: String,
+    code: String,
+) -> Result<LoginDto, String> {
+    let region = Region::parse(&region).map_err(|error| error.to_string())?;
+    let http = UreqHttp::new();
+    let session =
+        login_tfa(&http, region, tfa_key.trim(), code.trim()).map_err(|error| error.to_string())?;
+    store_cloud(&state, region, &session)?;
+    Ok(LoginDto {
+        signed_in: true,
+        code_sent: false,
+        authenticator: false,
+        tfa_key: String::new(),
+        message: "Signed in with the authenticator code.".into(),
     })
 }
 

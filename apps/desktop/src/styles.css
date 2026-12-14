@@ -137,6 +137,24 @@ button[aria-current="true"] {
   min-height: 0;
   background: var(--viewport);
 }
+.prepare {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+.plates {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.camera-still {
+  width: min(100%, 28rem);
+  border-radius: 8px;
+  background: #111;
+}
 .viewport {
   width: 100%;
   height: 100%;

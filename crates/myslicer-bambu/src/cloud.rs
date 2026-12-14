@@ -115,7 +115,7 @@ impl CloudHttp for UreqHttp {
         let mut request = self
             .agent
             .request(method, url)
-            .set("User-Agent", "MySlicer/0.1.0")
+            .set("User-Agent", "MySlicer/0.1.1")
             .set("Accept", "application/json");
         if let Some(token) = bearer {
             request = request.set("Authorization", &format!("Bearer {token}"));
@@ -152,6 +152,7 @@ impl CloudHttp for UreqHttp {
 pub enum LoginOutcome {
     SignedIn(SignedIn),
     CodeSent,
+    Authenticator { tfa_key: String },
 }
 
 pub fn login_password(
@@ -182,9 +183,21 @@ pub fn login_password(
             }
             Ok(LoginOutcome::CodeSent)
         }
-        "tfa" => Err(ProtocolError::Message(
-            "This Bambu account wants an authenticator code. MySlicer 0.1.0 can finish an emailed code, or you can add the printer on your LAN with its access code.".into(),
-        )),
+        "tfa" => {
+            let tfa_key = value
+                .get("tfaKey")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .trim()
+                .to_string();
+            if tfa_key.is_empty() {
+                return Err(ProtocolError::Message(
+                    "Bambu Cloud asked for an authenticator code but did not return a challenge."
+                        .into(),
+                ));
+            }
+            Ok(LoginOutcome::Authenticator { tfa_key })
+        }
         _ => Err(cloud_error(&reply)),
     }
 }
@@ -201,10 +214,25 @@ pub fn login_code(
     let value = parse_body(&reply)?;
     match token_outcome(http, region, &value)? {
         Some(LoginOutcome::SignedIn(session)) => Ok(session),
-        Some(LoginOutcome::CodeSent) => Err(ProtocolError::Message(
-            "Bambu Cloud asked for another code instead of signing in.".into(),
-        )),
-        None => Err(cloud_error(&reply)),
+        Some(LoginOutcome::CodeSent) | Some(LoginOutcome::Authenticator { .. }) | None => {
+            Err(cloud_error(&reply))
+        }
+    }
+}
+
+pub fn login_tfa(
+    http: &impl CloudHttp,
+    region: Region,
+    tfa_key: &str,
+    code: &str,
+) -> Result<SignedIn, ProtocolError> {
+    let url = format!("{}/v1/user-service/user/tfa/login", region.api_base());
+    let body = serde_json::json!({ "tfaKey": tfa_key, "tfaCode": code }).to_string();
+    let reply = http.request("POST", &url, None, Some(&body))?;
+    let value = parse_body(&reply)?;
+    match token_outcome(http, region, &value)? {
+        Some(LoginOutcome::SignedIn(session)) => Ok(session),
+        _ => Err(cloud_error(&reply)),
     }
 }
 
@@ -395,6 +423,39 @@ mod tests {
         assert_eq!(list[0].access_code, "ZXCV1234");
         assert_eq!(list[0].model, "X2D");
         assert!(!format!("{:?}", list[0]).contains("ZXCV1234"));
+    }
+
+    #[test]
+    fn authenticator_login_sends_the_challenge_and_code() {
+        let script = Script {
+            replies: Mutex::new(vec![
+                HttpReply {
+                    status: 200,
+                    body: r#"{"uid":"42"}"#.into(),
+                },
+                HttpReply {
+                    status: 200,
+                    body: r#"{"accessToken":"tok","expiresIn":10}"#.into(),
+                },
+                HttpReply {
+                    status: 200,
+                    body: r#"{"loginType":"tfa","tfaKey":"challenge","accessToken":""}"#.into(),
+                },
+            ]),
+            seen: Mutex::new(Vec::new()),
+        };
+        let outcome = login_password(&script, Region::Us, "a@b.c", "s3cret").unwrap();
+        match outcome {
+            LoginOutcome::Authenticator { tfa_key } => assert_eq!(tfa_key, "challenge"),
+            other => panic!("unexpected {other:?}"),
+        }
+        let session = login_tfa(&script, Region::Us, "challenge", "123456").unwrap();
+        assert_eq!(session.uid, "42");
+        let seen = script.seen.lock().unwrap();
+        assert!(seen
+            .iter()
+            .any(|(url, body)| url.contains("tfa/login") && body.contains("123456")));
+        assert!(!seen[0].1.contains("123456") || seen[0].0.contains("tfa"));
     }
 
     #[test]
