@@ -150,7 +150,7 @@ impl Project {
 pub fn validate_project(project: &Project) -> CoreResult<()> {
     if project.version != 1 {
         return Err(CoreError::Message(format!(
-            "This project uses version {}, and MySlicer 0.1.6 opens version 1.",
+            "This project uses version {}, and MySlicer 0.1.7 opens version 1.",
             project.version
         )));
     }
