@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [macos-latest]
     permissions:
       contents: write
     env:
@@ -126,19 +126,18 @@ jobs:
       - name: Measure the integrated engine
         run: node scripts/measure-bundle.mjs
 
-      - name: Attach bundles to the GitHub release
+      - name: Attach the macOS disk image to the GitHub release
         uses: softprops/action-gh-release@v2
         with:
           draft: false
           prerelease: true
           name: MySlicer ${{ github.ref_name }} (alpha)
           body: |
-            MySlicer ${{ github.ref_name }} is an alpha build. It is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
+            MySlicer ${{ github.ref_name }} is an alpha macOS build. It is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
 
-            macOS: open the disk image and drag MySlicer to Applications. Gatekeeper warns because the build is unsigned unless the Apple signing secrets are set.
-            Windows: run the installer. SmartScreen warns because the build is unsigned unless the Windows signing secret is set.
+            The disk image is unsigned, so macOS warns before it opens. This build has not been tested on a physical printer. The chamber camera assumes an RTSPS stream on port 322.
 
-            Install notes and the source build are in the README.
-          files: target/release/upload/*
+            Windows is not part of this release.
+          files: target/release/upload/*.dmg
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

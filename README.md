@@ -23,18 +23,13 @@ This is an alpha release. It is free software under [AGPL-3.0](LICENSE).
 
 ## Download
 
-Alpha builds are attached to the GitHub release for that version. The title is `MySlicer x.y.z (alpha)`.
+The 0.1.6 alpha is a macOS disk image on the GitHub release titled `MySlicer 0.1.6 (alpha)`. Windows is not in this release.
 
 | System | File | Install |
 | --- | --- | --- |
-| macOS 12 or newer, Apple silicon | `MySlicer_x.y.z_aarch64.dmg` | Open the disk image and drag MySlicer to Applications. |
-| Windows 10 or newer, 64-bit | `MySlicer_x.y.z_x64-setup.exe` | Run the installer. |
+| macOS 12 or newer, Apple silicon | `MySlicer_0.1.6_aarch64.dmg` | Open the disk image and drag MySlicer to Applications. |
 
-The builds are unsigned until the signing secrets in [docs/development.md](docs/development.md) are set.
-
-On macOS, Gatekeeper says the app is from an unidentified developer. Open System Settings, Privacy & Security, and choose Open Anyway, or right-click the app and choose Open.
-
-On Windows, SmartScreen may say the publisher is unknown. Choose More info, then Run anyway.
+The disk image is unsigned. Gatekeeper says the app is from an unidentified developer. Open System Settings, Privacy & Security, and choose Open Anyway, or right-click the app and choose Open.
 
 The app includes the OrcaSlicer engine. The first launch does not download a separate slicer.
 
@@ -62,8 +57,8 @@ Rust owns files, slicing, and printers. The window is Tauri and React. Printer v
 - No printer was on the network used to test sending a job. LAN commands match the published Bambu protocol and pass against local stand-ins.
 - The chamber camera assumes RTSPS on port 322, which is the enclosed-printer port. A different port fails with an error on screen.
 - Orbiting the plate uses the pointer. Arrow keys move or paint. They do not orbit.
-- Release builds are unsigned until the Apple and Windows certificates are added as repository secrets.
-- Linux can compile the shell. The installers published here are macOS and Windows.
+- Release builds are unsigned. This alpha has not been tested on a physical printer.
+- Linux can compile the shell. The 0.1.6 release file is the macOS disk image.
 
 ## License
 
