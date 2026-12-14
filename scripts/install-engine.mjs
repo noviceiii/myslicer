@@ -22,7 +22,10 @@ for (const destination of destinations) {
   const engineDir = path.join(appResources(destination), "engine");
   mkdirSync(engineDir, { recursive: true });
   if (found.endsWith(".app")) {
-    cpSync(found, path.join(engineDir, "OrcaSlicer.app"), { recursive: true });
+    cpSync(found, path.join(engineDir, "OrcaSlicer.app"), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
     console.log(`Installed ${found} into ${engineDir}`);
   } else {
     const fromDir = path.dirname(found);

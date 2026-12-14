@@ -2,7 +2,7 @@
 
 Source: OrcaSlicer 2.5.3 (`40c05129f566f3aef354ef4f9a6b3761fc678365`) and the wiki table of contents at <https://www.orcaslicer.com/wiki> as fetched on 14 December 2026. Names below are the wiki's own groups. Nothing here is added because it "sounds like a slicer feature."
 
-Status: **done** means MySlicer 0.1.4 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
+Status: **done** means MySlicer 0.1.5 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
 
 ## Prepare
 

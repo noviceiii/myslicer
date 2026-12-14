@@ -38,7 +38,7 @@ npm test
 npm run dev
 ```
 
-`npm run dev` opens the window. `npm run build` writes a `.dmg` and an `.app` under `apps/desktop/src-tauri/target/release/bundle`.
+`npm run dev` opens the window. `npm run build:engine` fills `apps/desktop/src-tauri/engine`, which Tauri copies into the app as a resource. `npm run build` then writes the `.dmg` and `.app` under `target/release/bundle` (the workspace target directory, not `src-tauri/target`). Run `node scripts/install-engine.mjs --into target/release/bundle` after that build so the Mac app keeps the engine's symlinks, then `node scripts/measure-bundle.mjs`. That script checks the engine is inside the bundle, records its size and a 20 second `--help` startup probe, and refreshes the disk image.
 
 Apple Silicon is the CI target (`macos-latest`). An Intel Mac can build too. The release workflow does not cross-compile a universal binary.
 
@@ -58,7 +58,7 @@ The release workflow signs and notarizes when these repository secrets are set. 
 To sign on your Mac instead:
 
 1. `npm run build`.
-2. `codesign --force --deep --options runtime --sign "Developer ID Application: Your Name (8W6JSRN27F)" "apps/desktop/src-tauri/target/release/bundle/macos/MySlicer.app"`.
+2. `codesign --force --deep --options runtime --sign "Developer ID Application: Your Name (8W6JSRN27F)" "target/release/bundle/macos/MySlicer.app"`.
 3. `ditto -c -k --keepParent MySlicer.app MySlicer.zip` from that bundle directory.
 4. `xcrun notarytool submit MySlicer.zip --apple-id you@example.com --team-id 8W6JSRN27F --password APP_SPECIFIC_PASSWORD --wait`.
 5. `xcrun stapler staple MySlicer.app`.

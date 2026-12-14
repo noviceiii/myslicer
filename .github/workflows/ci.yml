@@ -59,6 +59,9 @@ jobs:
       - name: UI tests and types
         run: npm run test:ui && npm run typecheck
 
+      - name: Bundle measurement script
+        run: node --test scripts/measure-bundle.test.mjs
+
       - name: Biome
         run: npx biome check apps/desktop/src apps/desktop/vite.config.ts
 
@@ -118,10 +121,15 @@ jobs:
         run: npm run build
 
       - name: Copy the engine into the app bundle
-        run: node scripts/install-engine.mjs --into apps/desktop/src-tauri/target/release/bundle
+        run: node scripts/install-engine.mjs --into target/release/bundle
 
-      - uses: actions/upload-artifact@v4
+      - name: Measure the integrated engine
+        run: node scripts/measure-bundle.mjs
+
+      - name: Upload the bundle report
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
         with:
-          name: myslicer-${{ runner.os }}
-          path: apps/desktop/src-tauri/target/release/bundle
+          name: bundle-report-${{ runner.os }}
+          path: target/bundle-report.txt
           if-no-files-found: error
