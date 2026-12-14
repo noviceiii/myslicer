@@ -1,0 +1,266 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f4f1ea;
+  --surface: #fffcf7;
+  --ink: #1c1915;
+  --muted: #5c564c;
+  --line: #e2d9cc;
+  --accent: #0f6e56;
+  --accent-ink: #f4fff9;
+  --danger: #8d1d1d;
+  --warn: #8a5a00;
+  --viewport: #d9d3c7;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161513;
+    --surface: #221f1c;
+    --ink: #f3efe6;
+    --muted: #c4bdb0;
+    --line: #3a342c;
+    --accent: #3cba9a;
+    --accent-ink: #06241c;
+    --danger: #ffb4a8;
+    --warn: #f0c36a;
+    --viewport: #2a2724;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.7rem;
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+button.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-color: transparent;
+}
+button[aria-current="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.app {
+  min-height: 100vh;
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+}
+.topbar,
+.statusbar,
+.rail,
+.inspector,
+.page {
+  background: var(--surface);
+}
+.topbar,
+.statusbar {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--line);
+}
+.statusbar {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+.brand {
+  font-weight: 650;
+}
+.name {
+  border: 0;
+  background: transparent;
+  min-width: 12rem;
+}
+.chip {
+  border-radius: 999px;
+  padding: 0.2rem 0.6rem;
+  background: var(--bg);
+  font-size: 0.85rem;
+}
+.chip.ok {
+  color: var(--accent);
+}
+.chip.warn {
+  color: var(--warn);
+}
+.banner {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0.9rem;
+  background: #fff6df;
+  color: #3d2e00;
+}
+.banner.error {
+  background: #fde8e4;
+  color: var(--danger);
+}
+.shell {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr 22rem;
+  min-height: 0;
+}
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.6rem;
+  border-right: 1px solid var(--line);
+}
+.stage {
+  min-width: 0;
+  min-height: 0;
+  background: var(--viewport);
+}
+.prepare {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100%;
+  min-height: 0;
+}
+.plates {
+  display: flex;
+  gap: 0.4rem;
+  padding: 0.4rem 0.6rem;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+.camera-still {
+  width: min(100%, 28rem);
+  border-radius: 8px;
+  background: #111;
+}
+.viewport {
+  width: 100%;
+  height: 100%;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  color: inherit;
+}
+.viewport canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.inspector {
+  border-left: 1px solid var(--line);
+  overflow: auto;
+}
+.panel,
+.page {
+  padding: 1rem;
+}
+.page {
+  height: 100%;
+  overflow: auto;
+  background: var(--bg);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.4rem 0;
+}
+.field,
+label {
+  display: grid;
+  gap: 0.2rem;
+  margin: 0.45rem 0;
+  font-size: 0.92rem;
+}
+.field small,
+.muted {
+  color: var(--muted);
+}
+input,
+select {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.35rem 0.5rem;
+  background: var(--bg);
+}
+.warn {
+  color: var(--warn);
+}
+.swatch {
+  display: inline-block;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 99px;
+  margin-right: 0.3rem;
+}
+pre {
+  white-space: pre-wrap;
+  font-family: ui-monospace, "SF Mono", "Cascadia Code", monospace;
+  font-size: 0.8rem;
+}
+.modal {
+  position: fixed;
+  inset: 12vh 20vw auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 1rem;
+  box-shadow: 0 16px 50px rgb(0 0 0 / 20%);
+}
+.modal ul {
+  list-style: none;
+  padding: 0;
+}
+.modal li button {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+}
+
+@media (max-width: 900px) {
+  .shell {
+    grid-template-columns: 1fr;
+  }
+  .rail {
+    flex-direction: row;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .inspector {
+    border-left: 0;
+  }
+  .modal {
+    inset: 8vh 1rem auto;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+  }
+}

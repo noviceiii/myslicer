@@ -1,0 +1,143 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+
+jobs:
+  release:
+    name: Release (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest]
+    permissions:
+      contents: write
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.100.1"
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          package-manager-cache: false
+
+      - name: Allow long Windows paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
+      - name: Install macOS build tools
+        if: runner.os == 'macOS'
+        run: brew install openssl@3 pkg-config cmake ninja gettext libtool automake autoconf texinfo
+
+      - name: Point the Mac build at Homebrew OpenSSL
+        if: runner.os == 'macOS'
+        run: |
+          echo "PKG_CONFIG_PATH=$(brew --prefix openssl@3)/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache the OrcaSlicer build
+        uses: actions/cache@v4
+        with:
+          path: |
+            third_party/OrcaSlicer/deps/build
+            third_party/OrcaSlicer/build
+          key: orca-v2.5.3-${{ runner.os }}-${{ hashFiles('third_party/OrcaSlicer/CMakeLists.txt') }}
+
+      - run: npm ci
+
+      - name: Build the bundled slicer engine
+        run: npm run build:engine
+
+      - name: Build the desktop bundle
+        run: npm run build
+
+      - name: Copy the engine into the app bundle
+        run: node scripts/install-engine.mjs --into target/release/bundle
+
+      - name: Import the Apple signing certificate
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "" "$RUNNER_TEMP/build.keychain"
+          security default-keychain -s "$RUNNER_TEMP/build.keychain"
+          security unlock-keychain -p "" "$RUNNER_TEMP/build.keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$RUNNER_TEMP/build.keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$RUNNER_TEMP/build.keychain"
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+
+      - name: Codesign and notarize the macOS app
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          app=$(find target/release/bundle/macos -name 'MySlicer.app' -print -quit)
+          test -n "$app"
+          codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app"
+          team="${APPLE_TEAM_ID:-8W6JSRN27F}"
+          if [ -n "${APPLE_ID}" ] && [ -n "${APPLE_PASSWORD}" ]; then
+            zip="$RUNNER_TEMP/MySlicer.zip"
+            ditto -c -k --keepParent "$app" "$zip"
+            xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$team" --wait
+            xcrun stapler staple "$app"
+          fi
+
+      - name: Sign Windows installers
+        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
+          $pfx = Join-Path $env:RUNNER_TEMP "authenticode.pfx"
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Select-Object -Last 1
+          if (-not $signtool) { throw "signtool.exe was not found in the Windows SDK." }
+          Get-ChildItem "target/release/bundle" -Recurse -Include *-setup.exe,*.msi | ForEach-Object {
+            & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($_.FullName)" }
+          }
+          Remove-Item $pfx
+
+      - name: Measure the integrated engine
+        run: node scripts/measure-bundle.mjs
+
+      - name: Attach the macOS disk image to the GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: false
+          prerelease: true
+          name: MySlicer ${{ github.ref_name }} (alpha)
+          body: |
+            MySlicer ${{ github.ref_name }} is an alpha macOS build. It is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
+
+            The disk image is unsigned, so macOS warns before it opens. This build has not been tested on a physical printer. The chamber camera assumes an RTSPS stream on port 322.
+
+            Windows is not part of this release.
+          files: target/release/upload/*.dmg
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

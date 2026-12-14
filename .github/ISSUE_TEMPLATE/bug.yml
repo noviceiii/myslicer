@@ -1,0 +1,29 @@
+name: Bug
+description: Something in MySlicer failed or was unclear
+title: ""
+labels: []
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw. Paste the error sentence from the banner.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: MySlicer version
+      placeholder: 0.1.1
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - macOS
+        - Windows
+        - Linux
+    validations:
+      required: true

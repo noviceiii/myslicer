@@ -1,0 +1,27 @@
+{
+  "name": "myslicer",
+  "private": true,
+  "version": "0.1.6",
+  "license": "AGPL-3.0-only",
+  "description": "Desktop slicer for Bambu Lab printers",
+  "workspaces": [
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev": "npm run tauri --workspace @myslicer/desktop -- dev",
+    "build:engine": "node scripts/build-engine.mjs && node scripts/install-engine.mjs",
+    "build": "npm run tauri --workspace @myslicer/desktop -- build",
+    "test": "cargo test --workspace && npm run test --workspace @myslicer/desktop",
+    "test:rust": "cargo test --workspace",
+    "test:ui": "npm run test --workspace @myslicer/desktop",
+    "typecheck": "npm run typecheck --workspace @myslicer/desktop",
+    "fmt": "cargo fmt --all && biome format --write .",
+    "lint": "cargo clippy --workspace --all-targets -- -D warnings && biome check ."
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11"
+  }
+}
