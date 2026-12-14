@@ -1,0 +1,28 @@
+[package]
+name = "myslicer-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+authors.workspace = true
+description = "MySlicer desktop application"
+
+[lib]
+name = "myslicer_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+directories = "6"
+keyring = "3"
+myslicer-bambu.workspace = true
+myslicer-core.workspace = true
+myslicer-slicer.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"

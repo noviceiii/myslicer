@@ -4,6 +4,7 @@ members = [
     "crates/myslicer-core",
     "crates/myslicer-slicer",
     "crates/myslicer-bambu",
+    "apps/desktop/src-tauri",
 ]
 
 [workspace.package]
