@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, statSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -22,15 +22,20 @@ for (const destination of destinations) {
   const engineDir = path.join(appResources(destination), "engine");
   mkdirSync(engineDir, { recursive: true });
   if (found.endsWith(".app")) {
-    cpSync(found, path.join(engineDir, "OrcaSlicer.app"), {
+    const appDest = path.join(engineDir, "OrcaSlicer.app");
+    rmSync(appDest, { recursive: true, force: true });
+    cpSync(found, appDest, {
       recursive: true,
       verbatimSymlinks: true,
+      force: true,
     });
     console.log(`Installed ${found} into ${engineDir}`);
   } else {
     const fromDir = path.dirname(found);
     for (const entry of readdirSync(fromDir)) {
-      cpSync(path.join(fromDir, entry), path.join(engineDir, entry), { recursive: true });
+      const dest = path.join(engineDir, entry);
+      rmSync(dest, { recursive: true, force: true });
+      cpSync(path.join(fromDir, entry), dest, { recursive: true, force: true });
     }
     console.log(`Installed ${fromDir} into ${engineDir}`);
   }
