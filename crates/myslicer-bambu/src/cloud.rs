@@ -115,7 +115,7 @@ impl CloudHttp for UreqHttp {
         let mut request = self
             .agent
             .request(method, url)
-            .set("User-Agent", "MySlicer/0.1.6")
+            .set("User-Agent", "MySlicer/0.1.7")
             .set("Accept", "application/json");
         if let Some(token) = bearer {
             request = request.set("Authorization", &format!("Bearer {token}"));

@@ -23,13 +23,14 @@ This is an alpha release. It is free software under [AGPL-3.0](LICENSE).
 
 ## Download
 
-The 0.1.6 alpha is a macOS disk image on the GitHub release titled `MySlicer 0.1.6 (alpha)`. Windows is not in this release.
+Alpha builds are on the GitHub release titled `MySlicer x.y.z (alpha)`.
 
 | System | File | Install |
 | --- | --- | --- |
-| macOS 12 or newer, Apple silicon | `MySlicer_0.1.6_aarch64.dmg` | Open the disk image and drag MySlicer to Applications. |
+| macOS 12 or newer, Apple silicon | `MySlicer_x.y.z_aarch64.dmg` | Open the disk image and drag MySlicer to Applications. |
+| Windows 10 or newer, 64-bit | `MySlicer_x.y.z_x64-setup.exe` | Run the installer. |
 
-The disk image is unsigned. Gatekeeper says the app is from an unidentified developer. Open System Settings, Privacy & Security, and choose Open Anyway, or right-click the app and choose Open.
+The builds are unsigned. On macOS, Gatekeeper says the app is from an unidentified developer. Open System Settings, Privacy & Security, and choose Open Anyway, or right-click the app and choose Open. On Windows, SmartScreen may say the publisher is unknown. Choose More info, then Run anyway.
 
 The app includes the OrcaSlicer engine. The first launch does not download a separate slicer.
 
@@ -58,7 +59,7 @@ Rust owns files, slicing, and printers. The window is Tauri and React. Printer v
 - The chamber camera assumes RTSPS on port 322, which is the enclosed-printer port. A different port fails with an error on screen.
 - Orbiting the plate uses the pointer. Arrow keys move or paint. They do not orbit.
 - Release builds are unsigned. This alpha has not been tested on a physical printer.
-- Linux can compile the shell. The 0.1.6 release file is the macOS disk image.
+- Linux can compile the shell. The published installers are macOS and Windows.
 
 ## License
 

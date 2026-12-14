@@ -1,6 +1,6 @@
 # Architecture
 
-MySlicer 0.1.6 is a Tauri desktop app. Rust owns files, slicing, and printers. The window owns interaction and undo. They share one project JSON shape and one settings catalog.
+MySlicer 0.1.7 is a Tauri desktop app. Rust owns files, slicing, and printers. The window owns interaction and undo. They share one project JSON shape and one settings catalog.
 
 ```mermaid
 flowchart LR
