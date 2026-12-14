@@ -17,7 +17,9 @@ mod redact;
 mod report;
 mod ssdp;
 
-pub use camera::{capture_snapshot, explain_ffmpeg_failure, ffmpeg_args, rtsps_url};
+pub use camera::{
+    capture_snapshot, explain_ffmpeg_failure, ffmpeg_args, mjpeg_ffmpeg_args, rtsps_url, MjpegProxy,
+};
 pub use cloud::{
     devices, login_code, login_password, login_tfa, CloudDevice, CloudHttp, LoginOutcome, Region,
     SignedIn, UreqHttp,

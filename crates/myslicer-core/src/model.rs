@@ -67,6 +67,31 @@ pub struct ModelObject {
     pub filament_index: usize,
     #[serde(default = "default_plate_id")]
     pub plate_id: String,
+    /// Painted support facets. `state` 1 enforces, 2 blocks. The 3MF writer
+    /// stores these as OrcaSlicer's `slic3rpe:custom_supports` nibble.
+    #[serde(default)]
+    pub support_paint: Vec<FacetPaint>,
+    /// Triangles forced to be the seam. Stored as `slic3rpe:custom_seam`.
+    #[serde(default)]
+    pub seam_paint: Vec<u32>,
+    /// Inclusive Z bands, in millimeters from the bed, with a layer height.
+    #[serde(default)]
+    pub layer_bands: Vec<LayerBand>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FacetPaint {
+    pub triangle: u32,
+    pub state: u8,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LayerBand {
+    pub z_low: f64,
+    pub z_high: f64,
+    pub height: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -106,7 +131,7 @@ impl Project {
 pub fn validate_project(project: &Project) -> CoreResult<()> {
     if project.version != 1 {
         return Err(CoreError::Message(format!(
-            "This project uses version {}, and MySlicer 0.1.0 opens version 1.",
+            "This project uses version {}, and MySlicer 0.1.2 opens version 1.",
             project.version
         )));
     }
@@ -196,6 +221,34 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
                 object.name
             )));
         }
+        for paint in &object.support_paint {
+            if paint.state != 1 && paint.state != 2 {
+                return Err(CoreError::Message(format!(
+                    "Support paint on '{}' must enforce or block. State {} is neither.",
+                    object.name, paint.state
+                )));
+            }
+        }
+        for band in &object.layer_bands {
+            if !band.z_low.is_finite() || !band.z_high.is_finite() || !band.height.is_finite() {
+                return Err(CoreError::Message(format!(
+                    "A layer-height band on '{}' is not a finite number.",
+                    object.name
+                )));
+            }
+            if band.z_high <= band.z_low {
+                return Err(CoreError::Message(format!(
+                    "A layer-height band on '{}' ends at or below where it starts.",
+                    object.name
+                )));
+            }
+            if !(0.04..=0.32).contains(&band.height) {
+                return Err(CoreError::Message(format!(
+                    "Layer height {} mm on '{}' is outside 0.04–0.32 mm.",
+                    band.height, object.name
+                )));
+            }
+        }
     }
     Ok(())
 }
@@ -263,6 +316,9 @@ mod tests {
             bounds_max: [1.0, 1.0, 1.0],
             filament_index: 0,
             plate_id: plate_id.into(),
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_bands: Vec::new(),
         }
     }
 }

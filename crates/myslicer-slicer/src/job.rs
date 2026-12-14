@@ -61,6 +61,27 @@ pub fn slice_project(
                 object.name
             )));
         }
+        let triangle_count = u32::try_from(mesh.triangles.len()).unwrap_or(u32::MAX);
+        for paint in &object.support_paint {
+            if paint.triangle >= triangle_count {
+                return Err(SlicerError::Message(format!(
+                    "Support paint on '{}' points at triangle {}, but the mesh has {triangle_count}.",
+                    object.name, paint.triangle
+                )));
+            }
+        }
+        for triangle in &object.seam_paint {
+            if *triangle >= triangle_count {
+                return Err(SlicerError::Message(format!(
+                    "Seam paint on '{}' points at triangle {triangle}, but the mesh has {triangle_count}.",
+                    object.name
+                )));
+            }
+        }
+        let mut layer_profile = Vec::new();
+        for band in &object.layer_bands {
+            layer_profile.extend([band.z_low, band.height, band.z_high, band.height]);
+        }
         objects.push(MeshObject {
             name: object.name.clone(),
             triangles: mesh.triangles,
@@ -70,6 +91,13 @@ pub fn slice_project(
                 object.scale,
                 object.position,
             ),
+            support_paint: object
+                .support_paint
+                .iter()
+                .map(|paint| (paint.triangle, paint.state))
+                .collect(),
+            seam_paint: object.seam_paint.clone(),
+            layer_profile,
         });
     }
     let input = work_dir.join("input.3mf");
@@ -234,6 +262,9 @@ mod tests {
             bounds_max: [20.0, 20.0, 20.0],
             filament_index: 0,
             plate_id: "plate-1".into(),
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_bands: Vec::new(),
         });
         let engine = root.join("orca-slicer");
         std::fs::write(&engine, b"not really executed").unwrap();

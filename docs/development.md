@@ -44,15 +44,24 @@ Apple Silicon is the CI target (`macos-latest`). An Intel Mac can build too. The
 
 ### Sign and notarize a Mac build
 
-The GitHub release workflow uploads an unsigned bundle. To sign on your Mac you need an Apple Developer ID Application certificate.
+The release workflow signs and notarizes when these repository secrets are set. The Apple Team ID is `8W6JSRN27F`. If the certificate secret is empty, the workflow uploads an unsigned bundle and does not fail.
+
+| Secret | What to store |
+| --- | --- |
+| `APPLE_CERTIFICATE` | Base64 of the Developer ID Application `.p12` |
+| `APPLE_CERTIFICATE_PASSWORD` | Password for that `.p12` |
+| `APPLE_SIGNING_IDENTITY` | The identity string, for example `Developer ID Application: Your Name (8W6JSRN27F)` |
+| `APPLE_TEAM_ID` | `8W6JSRN27F` |
+| `APPLE_ID` | Apple ID email used by `notarytool` |
+| `APPLE_PASSWORD` | App-specific password for that Apple ID |
+
+To sign on your Mac instead:
 
 1. `npm run build`.
-2. `codesign --force --deep --options runtime --sign "Developer ID Application: Your Name (TEAMID)" "apps/desktop/src-tauri/target/release/bundle/macos/MySlicer.app"`.
+2. `codesign --force --deep --options runtime --sign "Developer ID Application: Your Name (8W6JSRN27F)" "apps/desktop/src-tauri/target/release/bundle/macos/MySlicer.app"`.
 3. `ditto -c -k --keepParent MySlicer.app MySlicer.zip` from that bundle directory.
-4. `xcrun notarytool submit MySlicer.zip --apple-id you@example.com --team-id TEAMID --password APP_SPECIFIC_PASSWORD --wait`.
+4. `xcrun notarytool submit MySlicer.zip --apple-id you@example.com --team-id 8W6JSRN27F --password APP_SPECIFIC_PASSWORD --wait`.
 5. `xcrun stapler staple MySlicer.app`.
-
-Tauri's own bundler can do this when `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_ID`, `APPLE_PASSWORD`, and `APPLE_TEAM_ID` are set. Those secrets are not required to build.
 
 ## Windows
 
@@ -61,7 +70,7 @@ Tauri's own bundler can do this when `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PAS
 3. Install Node 22.
 4. Install WebView2 if it is not already present. Current Windows 11 installs include it.
 5. OpenSSL is compiled from source on Windows by the `vendored` feature of the `openssl` crate. You do not need a separate OpenSSL install. The first build is slower because of that.
-6. Build the engine with `npm run build:engine`. That runs `build_win.bat -ds` inside `third_party\OrcaSlicer` and copies the executable into `apps\desktop\src-tauri\engine`.
+6. Build the engine with `npm run build:engine`. That runs `build_win.bat -dsu` inside `third_party\OrcaSlicer` and copies the executable into `apps\desktop\src-tauri\engine`. `-u` installs CMake, Perl, and Git with WinGet when they are missing.
 
 In PowerShell, from this repo:
 
@@ -75,10 +84,17 @@ npm run dev
 
 ### Sign a Windows build
 
-The release workflow uploads an unsigned installer. To sign locally, install a current Windows SDK and run `signtool` with your Authenticode certificate:
+The release workflow signs `.exe` and `.msi` files when these repository secrets are set. If `WINDOWS_CERTIFICATE` is empty, the upload stays unsigned.
+
+| Secret | What to store |
+| --- | --- |
+| `WINDOWS_CERTIFICATE` | Base64 of the Authenticode `.pfx` |
+| `WINDOWS_CERTIFICATE_PASSWORD` | Password for that `.pfx` |
+
+To sign locally, install a current Windows SDK and run `signtool` with your Authenticode certificate:
 
 ```text
-signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f your-cert.pfx /p YOUR_PASSWORD MySlicer_0.1.0_x64-setup.exe
+signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f your-cert.pfx /p YOUR_PASSWORD MySlicer_0.1.2_x64-setup.exe
 ```
 
 Use your certificate vendor's timestamp URL if it is not DigiCert.

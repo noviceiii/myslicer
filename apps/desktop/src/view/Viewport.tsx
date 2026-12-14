@@ -6,12 +6,16 @@ import { positionsFromMesh } from "../lib/mesh";
 import { placement } from "../lib/transform";
 import type { ModelObject, Project, Vec3 } from "../types";
 
+export type PaintMode = "off" | "support-enforcer" | "support-blocker" | "seam";
+
 interface Props {
   project: Project;
   previews: Record<string, string>;
   selectedId: string | null;
+  paintMode: PaintMode;
   onSelect: (id: string | null) => void;
   onMove: (id: string, position: Vec3, commit: boolean) => void;
+  onPaint: (id: string, triangle: number) => void;
   onPreviewError: (message: string) => void;
 }
 
@@ -19,8 +23,10 @@ export function Viewport({
   project,
   previews,
   selectedId,
+  paintMode,
   onSelect,
   onMove,
+  onPaint,
   onPreviewError,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -28,16 +34,20 @@ export function Viewport({
     project,
     previews,
     selectedId,
+    paintMode,
     onSelect,
     onMove,
+    onPaint,
     onPreviewError,
   });
   state.current = {
     project,
     previews,
     selectedId,
+    paintMode,
     onSelect,
     onMove,
+    onPaint,
     onPreviewError,
   };
 
@@ -51,7 +61,7 @@ export function Viewport({
     camera.up.set(0, 0, 1);
     camera.position.set(180, -320, 240);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     element.appendChild(renderer.domElement);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.target.set(128, 128, 0);
@@ -161,6 +171,14 @@ export function Viewport({
         );
         material.emissiveIntensity =
           object.id === state.current.selectedId ? 0.25 : 0;
+        const signature = `${object.supportPaint.length}:${object.seamPaint.length}:${object.supportPaint.at(-1)?.triangle ?? ""}:${object.seamPaint.at(-1) ?? ""}`;
+        if (
+          mesh.userData.paintSig !== signature &&
+          mesh.geometry.getAttribute("position")
+        ) {
+          paintVertices(mesh, object);
+          mesh.userData.paintSig = signature;
+        }
       }
     };
 
@@ -183,6 +201,13 @@ export function Viewport({
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects([...meshes.values()]);
       const id = hits[0]?.object.userData.id as string | undefined;
+      if (state.current.paintMode !== "off") {
+        const triangle = hits[0]?.faceIndex;
+        if (id && triangle != null) {
+          state.current.onPaint(id, triangle);
+        }
+        return;
+      }
       state.current.onSelect(id ?? null);
       if (!id) {
         return;
@@ -256,6 +281,41 @@ export function Viewport({
   }, [project.plate.width, project.plate.depth]);
 
   return <div className="viewport" ref={host} />;
+}
+
+function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
+  const position = mesh.geometry.getAttribute("position");
+  if (!position) {
+    return;
+  }
+  const colors = new Float32Array(position.count * 3);
+  colors.fill(1);
+  const tint = (triangle: number, red: number, green: number, blue: number) => {
+    for (let corner = 0; corner < 3; corner += 1) {
+      const vertex = triangle * 3 + corner;
+      if (vertex >= position.count) {
+        return;
+      }
+      colors[vertex * 3] = red;
+      colors[vertex * 3 + 1] = green;
+      colors[vertex * 3 + 2] = blue;
+    }
+  };
+  for (const facet of object.supportPaint) {
+    if (facet.state === 2) {
+      tint(facet.triangle, 0.75, 0.2, 0.16);
+    } else {
+      tint(facet.triangle, 0.12, 0.62, 0.4);
+    }
+  }
+  for (const triangle of object.seamPaint) {
+    tint(triangle, 0.16, 0.36, 0.82);
+  }
+  mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  const material = mesh.material as THREE.MeshStandardMaterial;
+  material.vertexColors =
+    object.supportPaint.length + object.seamPaint.length > 0;
+  material.needsUpdate = true;
 }
 
 async function loadPreview(path: string, geometry: THREE.BufferGeometry) {

@@ -2,13 +2,15 @@ use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use myslicer_bambu::{
-    capture_snapshot, devices, discover, login_code, login_password, login_tfa,
-    prepare_project_file, upload_ftps, LanClient, LoginOutcome, Region, UreqHttp,
+    capture_snapshot, devices, discover, login_code, login_password, login_tfa, mjpeg_ffmpeg_args,
+    prepare_project_file, rtsps_url, upload_ftps, LanClient, LoginOutcome, MjpegProxy, Region,
+    UreqHttp,
 };
 use myslicer_core::{
-    arrange, cube_triangles, lay_flat_rotation, new_id, pack_project, parse_layer, read_3mf_meshes,
-    read_stl, read_zip_entry_ending_with, seat_on_bed, unpack_project, write_preview_mesh,
-    write_stl, ArrangeItem, Mesh, ModelObject, Project,
+    arrange, bake_mesh, calibration_mesh, cube_triangles, cut_at_z, lay_flat_rotation,
+    mesh_boolean, new_id, pack_project, parse_boolean_op, parse_layer, read_3mf_meshes, read_stl,
+    read_zip_entry_ending_with, seat_on_bed, unpack_project, write_preview_mesh, write_stl,
+    ArrangeItem, Mesh, ModelObject, Project,
 };
 use myslicer_slicer::{
     bundled_engine_candidates, resolve_engine, slice_project, EngineSource, SystemRunner,
@@ -201,7 +203,7 @@ pub fn import_model(
             Ok(imported)
         }
         "step" | "stp" => Err(
-            "STEP import is not in MySlicer 0.1.0. Export STL or 3MF from your CAD app and import that. OpenCascade tessellation is a later step because the WASM build is large and the X2D workflow is STL and 3MF."
+            "STEP files are tessellated in the MySlicer window with OpenCascade. Import the file from File → Import."
                 .into(),
         ),
         other => Err(format!(
@@ -293,6 +295,9 @@ fn store_mesh(
             bounds_max: bounds.max,
             filament_index: 0,
             plate_id: "plate-1".into(),
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_bands: Vec::new(),
         },
         preview_path: preview_path.display().to_string(),
     })
@@ -932,6 +937,170 @@ pub fn set_ams(state: State<'_, AppState>, layout: AmsLayout) -> Result<(), Stri
         data.config.ams.push(layout);
     }
     save_config(&data)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeshPlacement {
+    pub path: String,
+    pub center: [f64; 3],
+    pub rotation_deg: [f64; 3],
+    pub scale: [f64; 3],
+    pub position: [f64; 3],
+}
+
+fn baked_triangles(placement: &MeshPlacement) -> Result<Vec<[[f64; 3]; 3]>, String> {
+    let mesh = read_stl(Path::new(&placement.path)).map_err(|error| error.to_string())?;
+    Ok(bake_mesh(
+        &mesh.triangles,
+        placement.center,
+        placement.rotation_deg,
+        placement.scale,
+        placement.position,
+    ))
+}
+
+fn store_world_mesh(
+    session: &Path,
+    name: &str,
+    triangles: &[[[f64; 3]; 3]],
+) -> Result<ImportedModel, String> {
+    let mesh = Mesh {
+        triangles: triangles.to_vec(),
+    };
+    let bounds = mesh.bounds().map_err(|error| error.to_string())?;
+    let center = bounds.center();
+    let id = new_id();
+    let stl_path = session.join("models").join(format!("{id}.stl"));
+    let preview_path = session.join("models").join(format!("{id}.mesh"));
+    write_stl(&stl_path, name, triangles).map_err(|error| error.to_string())?;
+    write_preview_mesh(&preview_path, triangles).map_err(|error| error.to_string())?;
+    Ok(ImportedModel {
+        object: ModelObject {
+            id,
+            name: name.to_string(),
+            source_path: stl_path.display().to_string(),
+            position: center,
+            rotation_deg: [0.0, 0.0, 0.0],
+            scale: [1.0, 1.0, 1.0],
+            center,
+            bounds_min: bounds.min,
+            bounds_max: bounds.max,
+            filament_index: 0,
+            plate_id: "plate-1".into(),
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_bands: Vec::new(),
+        },
+        preview_path: preview_path.display().to_string(),
+    })
+}
+
+#[tauri::command]
+pub fn read_model_bytes(path: String) -> Result<String, String> {
+    let bytes = std::fs::read(&path).map_err(|error| format!("Could not read {path}: {error}"))?;
+    if bytes.len() > 32_000_000 {
+        return Err(format!(
+            "{path} is {} MB. MySlicer tessellates STEP files up to 32 MB.",
+            bytes.len() / 1_000_000
+        ));
+    }
+    Ok(base64::engine::general_purpose::STANDARD.encode(bytes))
+}
+
+#[tauri::command]
+pub fn cut_model(
+    state: State<'_, AppState>,
+    placement: MeshPlacement,
+    world_z: f64,
+) -> Result<Vec<ImportedModel>, String> {
+    let baked = baked_triangles(&placement)?;
+    let (below, above) = cut_at_z(&baked, world_z).map_err(|error| error.to_string())?;
+    let data = lock_data(&state)?;
+    let stem = Path::new(&placement.path)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or("part");
+    Ok(vec![
+        store_world_mesh(&data.session, &format!("{stem} lower"), &below)?,
+        store_world_mesh(&data.session, &format!("{stem} upper"), &above)?,
+    ])
+}
+
+#[tauri::command]
+pub fn boolean_models(
+    state: State<'_, AppState>,
+    left: MeshPlacement,
+    right: MeshPlacement,
+    operation: String,
+) -> Result<ImportedModel, String> {
+    let op = parse_boolean_op(&operation).map_err(|error| error.to_string())?;
+    let a = baked_triangles(&left)?;
+    let b = baked_triangles(&right)?;
+    let result = mesh_boolean(&a, &b, op).map_err(|error| error.to_string())?;
+    let data = lock_data(&state)?;
+    let name = match operation.as_str() {
+        "union" => "Union",
+        "difference" => "Difference",
+        "intersection" => "Intersection",
+        _ => "Boolean",
+    };
+    store_world_mesh(&data.session, name, &result)
+}
+
+#[tauri::command]
+pub fn insert_calibration(
+    state: State<'_, AppState>,
+    kind: String,
+) -> Result<ImportedModel, String> {
+    let (name, triangles) = calibration_mesh(&kind).map_err(|error| error.to_string())?;
+    let data = lock_data(&state)?;
+    store_mesh(&data.session, name, &triangles)
+}
+
+fn lock_camera(state: &AppState) -> Result<std::sync::MutexGuard<'_, Option<MjpegProxy>>, String> {
+    state
+        .camera
+        .lock()
+        .map_err(|_| "MySlicer could not lock the camera stream.".to_string())
+}
+
+#[tauri::command]
+pub fn start_camera_stream(state: State<'_, AppState>, serial: String) -> Result<String, String> {
+    let (host, code, port) = {
+        let data = lock_data(&state)?;
+        let printer = data
+            .config
+            .printers
+            .iter()
+            .find(|printer| printer.serial == serial)
+            .ok_or_else(|| format!("No saved printer has serial {serial}."))?;
+        let code = secret_get(&data, &format!("access:{serial}"))?
+            .ok_or_else(|| "This printer has no saved access code.".to_string())?;
+        let profile = myslicer_core::printer_profile(myslicer_core::X2D_ID)
+            .map_err(|error| error.to_string())?;
+        (printer.host.clone(), code, profile.camera_rtsps_port)
+    };
+    let ffmpeg_ready = std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .output()
+        .map(|output| output.status.success())
+        .unwrap_or(false);
+    if !ffmpeg_ready {
+        return Err("Install ffmpeg and leave it on PATH to decode the chamber camera.".into());
+    }
+    let url = rtsps_url(&host, &code, port).map_err(|error| error.to_string())?;
+    let args = mjpeg_ffmpeg_args(&url);
+    let proxy = MjpegProxy::start(Path::new("ffmpeg"), &args).map_err(|error| error.to_string())?;
+    let listen = format!("http://127.0.0.1:{}/", proxy.port());
+    *lock_camera(&state)? = Some(proxy);
+    Ok(listen)
+}
+
+#[tauri::command]
+pub fn stop_camera_stream(state: State<'_, AppState>) -> Result<(), String> {
+    *lock_camera(&state)? = None;
+    Ok(())
 }
 
 #[tauri::command]

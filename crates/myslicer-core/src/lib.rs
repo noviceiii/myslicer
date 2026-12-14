@@ -6,9 +6,11 @@
 #![forbid(unsafe_code)]
 
 mod arrange;
+mod calibration;
 mod error;
 mod gcode;
 mod geometry;
+mod meshops;
 mod model;
 mod orient;
 mod package;
@@ -19,11 +21,14 @@ mod stl;
 mod threemf;
 
 pub use arrange::{arrange, ArrangeItem, ArrangeOutput, Placed};
+pub use calibration::calibration_mesh;
 pub use error::CoreError;
 pub use gcode::{parse_layer, LayerPreview, Segment};
 pub use geometry::{seat_on_bed, threemf_transform, transform_point, world_bounds, Bounds, Vec3};
+pub use meshops::{bake_mesh, cut_at_z, mesh_boolean, parse_boolean_op, BooleanOp};
 pub use model::{
-    is_hex_color, validate_project, Filament, ModelObject, Plate, Project, FILAMENT_MATERIALS,
+    is_hex_color, validate_project, FacetPaint, Filament, LayerBand, ModelObject, Plate, Project,
+    FILAMENT_MATERIALS,
 };
 pub use orient::lay_flat_rotation;
 pub use package::{pack_project, unpack_project, SessionDir};

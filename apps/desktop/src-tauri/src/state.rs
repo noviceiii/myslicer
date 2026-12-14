@@ -3,13 +3,14 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use myslicer_bambu::LanClient;
+use myslicer_bambu::{LanClient, MjpegProxy};
 use myslicer_core::{new_id, Project};
 use serde::{Deserialize, Serialize};
 
 pub struct AppState {
     pub data: Mutex<Data>,
     pub printer: Mutex<Option<LanClient>>,
+    pub camera: Mutex<Option<MjpegProxy>>,
 }
 
 pub struct Data {
@@ -97,6 +98,7 @@ impl AppState {
                 warnings,
             }),
             printer: Mutex::new(None),
+            camera: Mutex::new(None),
         })
     }
 }

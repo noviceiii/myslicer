@@ -46,6 +46,9 @@ export interface ModelObject {
   boundsMax: Vec3;
   filamentIndex: number;
   plateId: string;
+  supportPaint: Array<{ triangle: number; state: number }>;
+  seamPaint: number[];
+  layerBands: Array<{ zLow: number; zHigh: number; height: number }>;
 }
 
 export interface Filament {

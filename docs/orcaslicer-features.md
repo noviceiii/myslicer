@@ -2,23 +2,25 @@
 
 Source: OrcaSlicer 2.5.3 (`40c05129f566f3aef354ef4f9a6b3761fc678365`) and the wiki table of contents at <https://www.orcaslicer.com/wiki> as fetched on 14 December 2026. Names below are the wiki's own groups. Nothing here is added because it "sounds like a slicer feature."
 
-Status: **done** means MySlicer 0.1.1 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
+Status: **done** means MySlicer 0.1.2 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
 
 ## Prepare
 
 | Feature | Status | How MySlicer presents it |
 | --- | --- | --- |
-| Add objects (STL, 3MF) | done | Import, plus a 20 mm cube so the plate is not empty. |
+| Add objects (STL, 3MF, STEP) | done | Import, plus a 20 mm cube. STEP is tessellated with OpenCascade (`occt-import-js` 0.0.23) in the window, then stored as a mesh. |
 | Add plate | done | Plate tabs. Slice uses the active plate only, so a second plate cannot silently join the first. |
 | Auto orient | done | Lay flat. One button, named for the result. |
 | Auto arrange | done | Arrange. Parts that do not fit are named. |
 | Move, rotate, scale | done | Drag for X/Y. Numeric fields for position and rotation. Scale stays positive so mirror is not an accidental negative number. |
 | Lay on face | planned | Lay flat uses the bounding box, not a clicked face. |
 | Split to objects / parts, instances | planned | One mesh per imported object. |
-| Variable layer height | planned | One layer height for the plate. |
-| Cut, Boolean, measure | planned | Not in the toolbar. |
+| Variable layer height | done | Z bands on the selected object. They are written to `Metadata/Slic3r_PE_layer_heights_profile.txt` in the 3MF the engine slices. |
+| Cut and Boolean | done | Cut keeps both sides. Boolean is union, subtract, or intersect, and it requires convex solids such as the cube. |
+| Measure | planned | No measurement readout yet. |
 | Simplify / fix model | planned | The engine repairs on slice. There is no separate fix button. |
-| Support, seam, fuzzy-skin, color, and brim-ear painting | planned | Supports are a plate setting, not a paint tool. See the gap list. |
+| Support and seam painting | done | Click faces in the viewport. Support paint is stored as Orca's `slic3rpe:custom_supports` nibbles (`4` enforcer, `8` blocker). Seam uses `slic3rpe:custom_seam`. |
+| Fuzzy-skin, color, and brim-ear painting | planned | Those paints are separate from support and seam. |
 | Assemble / assembly view | planned | |
 | Emboss, SVG, image, texture displacement | out of scope | These are modeling tools. The X2D workflow starts from a mesh. |
 
@@ -57,8 +59,7 @@ Status: **done** means MySlicer 0.1.1 exposes it. **planned** means the bundled 
 | Feature | Status | How MySlicer presents it |
 | --- | --- | --- |
 | Enable supports | done | Basic, off by default. |
-| Type `tree(auto)` and `normal(auto)` | done | Basic. Automatic, because painting is not available. Labels say "Tree, automatic" and "Normal, automatic". |
-| Manual support types | planned | Wiki values `tree(manual)` and `normal(manual)` need painted enforcers. |
+| Type `tree(auto)`, `tree(manual)`, `normal(auto)`, and `normal(manual)` | done | Painting support switches an automatic style to the painted one. |
 | Threshold angle | done | Basic. |
 | Support on build plate only | done | Advanced. |
 | Critical regions only | done | Advanced. Wiki variable `support_critical_regions_only`. |
@@ -88,8 +89,8 @@ Status: **done** means MySlicer 0.1.1 exposes it. **planned** means the bundled 
 | --- | --- | --- |
 | AMS slot mapping | done | Four slots per saved printer, each a spool dropdown. |
 | LAN `ams_mapping` for up to four colors | done | Built as the documented 5-element array. A fifth color is an error. |
-| Prime tower, flush options, ooze, filament-for-feature | planned | |
-| Wipe tower and single-extruder multimaterial parameters | planned | |
+| Prime tower and flush multiplier | done | Basic wipe-tower switch and width. Flush multiplier is advanced and scales Orca's purge volumes. |
+| Ooze and filament-for-feature | planned | |
 | IDEX/IQEX parallel printing | out of scope | The X2D is not an IDEX printer. The 2.5.3 readme describes this for IDEX machines. |
 
 ## Preview
@@ -108,7 +109,7 @@ Status: **done** means MySlicer 0.1.1 exposes it. **planned** means the bundled 
 | Cloud login, email code, authenticator code | done | Password is not stored. The authenticator challenge uses the documented tfa login path. |
 | Status, pause, resume, stop, send file | done | One printer page. Send uses LAN FTPS, and says so if you only have a cloud entry. |
 | Camera stills | done | Refreshing JPEG via ffmpeg. |
-| Live decoded video | planned | |
+| Live decoded video | done | ffmpeg decodes the RTSPS stream to MJPEG and a local page serves it. The X2D port is still the enclosed-printer assumption (RTSPS 322). |
 | Print-finished notification | done | System notification when the state becomes FINISH or FAILED while MySlicer is running. |
 | Klipper, PrusaLink, OctoPrint | out of scope | Not Bambu printers. |
 | Multiple printers at once | planned | |
@@ -119,7 +120,7 @@ Status: **done** means MySlicer 0.1.1 exposes it. **planned** means the bundled 
 | --- | --- | --- |
 | Process, filament, and printer JSON passed to the CLI | done | `--load-settings` and `--load-filaments`. An optional Orca printer preset replaces the small X2D bed file. |
 | User-visible setting search | done | One field. Advanced rows are hidden until the toggle or a search hit. |
-| Calibration suite (temperature, volumetric speed, pressure advance, flow, retraction, cornering, input shaping, VFA, adaptive pressure advance, tolerance) | planned | Documented in the calibration guide. MySlicer does not generate the test prints yet. |
+| Calibration: temperature, flow, retraction, pressure advance, volumetric speed | done | Prepare inserts a printable mesh for each. Cornering, input shaping, VFA, adaptive pressure advance, and tolerance are still not generated. |
 | CLI mode | done | That is how slicing runs. The person does not see the flags. |
 | Design tab | out of scope | Experimental CAD inside OrcaSlicer. |
 | Plugins and speed dial | out of scope | A plugin store is a second product. |

@@ -153,11 +153,11 @@ The X2D profile records the published main-nozzle volume, 300 °C nozzle, 120 °
 
 ### ADR-007 — One plate in 0.1.0
 
-**Status:** accepted.
+**Status:** superseded in 0.1.1. Projects have named plates. Slice sends only the objects on the active plate. `--slice 0` is still correct because that 3MF contains one build.
 
-**Decision:** Projects have one plate. `--slice 0` is still correct because the 3MF contains one build.
+**Decision:** The 0.1.0 project had one plate. `--slice 0` stayed correct because the 3MF contained one build.
 
-**Why:** OrcaSlicer's multi-plate files are a Bambu extension. Writing that format incorrectly would send the wrong plate to the printer.
+**Why:** OrcaSlicer's multi-plate files are a Bambu extension. Writing that format incorrectly would send the wrong plate to the printer. Filtering objects is the honest version of multiple plates.
 
 ### ADR-008 — Bundle OrcaSlicer and use AGPL-3.0
 

@@ -3,7 +3,9 @@ import catalogFile from "../../../shared/settings-catalog.json";
 import { api, inDesktop } from "./api";
 import { commit, historyOf, redo, undo, type History } from "./lib/history";
 import { searchSettings } from "./lib/search";
+import { decodeBase64, tessellateStep } from "./lib/step";
 import { footprint, outsidePlate } from "./lib/transform";
+import type { PaintMode } from "./view/Viewport";
 import type {
   AppConfig,
   Catalog,
@@ -31,6 +33,7 @@ export function App() {
   const [history, setHistory] = useState<History<Project> | null>(null);
   const [previews, setPreviews] = useState<Record<string, string>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [paintMode, setPaintMode] = useState<PaintMode>("off");
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [query, setQuery] = useState("");
   const [palette, setPalette] = useState(false);
@@ -253,6 +256,60 @@ export function App() {
     setMode("prepare");
   }
 
+  function replaceWith(removeIds: string[], imported: ImportedModel[]) {
+    setPreviews((current) => {
+      const next = { ...current };
+      for (const id of removeIds) {
+        delete next[id];
+      }
+      for (const item of imported) {
+        next[item.object.id] = item.previewPath;
+      }
+      return next;
+    });
+    edit((current) => ({
+      ...current,
+      objects: [
+        ...current.objects.filter((object) => !removeIds.includes(object.id)),
+        ...imported.map((item) => ({ ...item.object, plateId: activePlate })),
+      ],
+    }));
+    setSelectedId(imported[0]?.object.id ?? null);
+  }
+
+  function paintFacet(id: string, triangle: number) {
+    edit((current) => {
+      const mode = paintMode;
+      let supportType = current.process.support_type;
+      if (mode === "support-enforcer" || mode === "support-blocker") {
+        if (supportType === "tree(auto)") supportType = "tree(manual)";
+        if (supportType === "normal(auto)") supportType = "normal(manual)";
+      }
+      return {
+        ...current,
+        process: { ...current.process, support_type: supportType },
+        objects: current.objects.map((object) => {
+          if (object.id !== id) return object;
+          if (mode === "seam") {
+            return object.seamPaint.includes(triangle)
+              ? object
+              : { ...object, seamPaint: [...object.seamPaint, triangle] };
+          }
+          const state = mode === "support-blocker" ? 2 : 1;
+          return {
+            ...object,
+            supportPaint: [
+              ...object.supportPaint.filter(
+                (facet) => facet.triangle !== triangle,
+              ),
+              { triangle, state },
+            ],
+          };
+        }),
+      };
+    });
+  }
+
   async function onImport() {
     const { open } = await import("@tauri-apps/plugin-dialog");
     const picked = await open({
@@ -262,6 +319,19 @@ export function App() {
       ],
     });
     if (typeof picked !== "string") {
+      return;
+    }
+    const lower = picked.toLowerCase();
+    if (lower.endsWith(".step") || lower.endsWith(".stp")) {
+      await run(async () => {
+        const encoded = await api.readModelBytes(picked);
+        const meshes = await tessellateStep(decodeBase64(encoded));
+        const imported = [];
+        for (const mesh of meshes) {
+          imported.push(await api.importTriangles(mesh.name, mesh.vertices));
+        }
+        addImported(imported);
+      });
       return;
     }
     await run(async () => addImported(await api.importModel(picked)));
@@ -502,8 +572,10 @@ export function App() {
                   }}
                   previews={previews}
                   selectedId={selectedId}
+                  paintMode={paintMode}
                   onSelect={setSelectedId}
                   onMove={moveObject}
+                  onPaint={paintFacet}
                   onPreviewError={setError}
                 />
               </Suspense>
@@ -639,6 +711,50 @@ export function App() {
                 })
               }
               onEdit={edit}
+              paintMode={paintMode}
+              onPaintMode={setPaintMode}
+              onClearPaint={() => {
+                if (!selected) return;
+                edit((current) => ({
+                  ...current,
+                  objects: current.objects.map((object) =>
+                    object.id === selected.id
+                      ? { ...object, supportPaint: [], seamPaint: [] }
+                      : object,
+                  ),
+                }));
+              }}
+              onCut={(worldZ) => {
+                if (!selected) return;
+                void run(async () => {
+                  const parts = await api.cut(placementOf(selected), worldZ);
+                  replaceWith([selected.id], parts);
+                });
+              }}
+              onBoolean={(operation, targetId) => {
+                if (!selected || !project) return;
+                const target = project.objects.find(
+                  (object) => object.id === targetId,
+                );
+                if (!target) return;
+                void run(async () => {
+                  const result = await api.boolean(
+                    placementOf(selected),
+                    placementOf(target),
+                    operation,
+                  );
+                  const remove =
+                    operation === "difference"
+                      ? [selected.id]
+                      : [selected.id, target.id];
+                  replaceWith(remove, [result]);
+                });
+              }}
+              onCalibration={(kind) =>
+                void run(async () =>
+                  addImported([await api.insertCalibration(kind)]),
+                )
+              }
               onDelete={() => {
                 if (!selected) return;
                 edit((current) => ({
@@ -765,8 +881,24 @@ function PrepareInspector(props: {
   onLayFlat: () => void;
   onSeat: () => void;
   onDelete: () => void;
+  paintMode: PaintMode;
+  onPaintMode: (mode: PaintMode) => void;
+  onClearPaint: () => void;
+  onCut: (worldZ: number) => void;
+  onBoolean: (
+    operation: "union" | "difference" | "intersection",
+    targetId: string,
+  ) => void;
+  onCalibration: (kind: string) => void;
   onEdit: (update: (project: Project) => Project) => void;
 }) {
+  const [cutZ, setCutZ] = useState(10);
+  const [band, setBand] = useState({ zLow: 0, zHigh: 10, height: 0.12 });
+  const [booleanTarget, setBooleanTarget] = useState("");
+  const others =
+    props.project.objects.filter(
+      (object) => object.id !== props.selected?.id,
+    ) ?? [];
   return (
     <div className="panel">
       <div className="row">
@@ -831,13 +963,227 @@ function PrepareInspector(props: {
               Delete
             </button>
           </div>
+          <h3>Paint</h3>
+          <p>
+            Green enforces support, red blocks it, and blue is the seam.
+            Painting support switches the style to painted.
+          </p>
+          <div className="row">
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "support-enforcer"}
+              onClick={() => props.onPaintMode("support-enforcer")}
+            >
+              Support
+            </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "support-blocker"}
+              onClick={() => props.onPaintMode("support-blocker")}
+            >
+              Block
+            </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "seam"}
+              onClick={() => props.onPaintMode("seam")}
+            >
+              Seam
+            </button>
+            <button type="button" onClick={() => props.onPaintMode("off")}>
+              Move
+            </button>
+            <button type="button" onClick={props.onClearPaint}>
+              Clear paint
+            </button>
+          </div>
+          <p>
+            {props.selected.supportPaint.length} support facets,{" "}
+            {props.selected.seamPaint.length} seam facets.
+          </p>
+          <h3>Cut</h3>
+          <label className="field">
+            <span>Height on the bed (mm)</span>
+            <input
+              type="number"
+              step="0.1"
+              value={cutZ}
+              onChange={(event) => setCutZ(Number(event.target.value))}
+            />
+          </label>
+          <button type="button" onClick={() => props.onCut(cutZ)}>
+            Cut at this height
+          </button>
+          <h3>Boolean</h3>
+          {others.length === 0 ? (
+            <p>
+              Add a second solid, such as the 20 mm cube, to combine or
+              subtract.
+            </p>
+          ) : (
+            <>
+              <label className="field">
+                <span>With</span>
+                <select
+                  value={booleanTarget || others[0].id}
+                  onChange={(event) => setBooleanTarget(event.target.value)}
+                >
+                  {others.map((object) => (
+                    <option key={object.id} value={object.id}>
+                      {object.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className="row">
+                {(
+                  [
+                    ["union", "Union"],
+                    ["difference", "Subtract"],
+                    ["intersection", "Intersect"],
+                  ] as const
+                ).map(([operation, label]) => (
+                  <button
+                    key={operation}
+                    type="button"
+                    onClick={() =>
+                      props.onBoolean(operation, booleanTarget || others[0].id)
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p>
+                Union and intersect replace both solids. Subtract keeps the
+                tool.
+              </p>
+            </>
+          )}
+          <h3>Layer height bands</h3>
+          <div className="row">
+            <label>
+              From
+              <input
+                aria-label="Band from"
+                type="number"
+                step="0.1"
+                value={band.zLow}
+                onChange={(event) =>
+                  setBand((current) => ({
+                    ...current,
+                    zLow: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+            <label>
+              To
+              <input
+                aria-label="Band to"
+                type="number"
+                step="0.1"
+                value={band.zHigh}
+                onChange={(event) =>
+                  setBand((current) => ({
+                    ...current,
+                    zHigh: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+            <label>
+              Height
+              <input
+                aria-label="Band layer height"
+                type="number"
+                step="0.01"
+                value={band.height}
+                onChange={(event) =>
+                  setBand((current) => ({
+                    ...current,
+                    height: Number(event.target.value),
+                  }))
+                }
+              />
+            </label>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              props.onEdit((project) => ({
+                ...project,
+                objects: project.objects.map((object) =>
+                  object.id === props.selected?.id
+                    ? { ...object, layerBands: [...object.layerBands, band] }
+                    : object,
+                ),
+              }))
+            }
+          >
+            Add band
+          </button>
+          {props.selected.layerBands.length > 0 ? (
+            <ul>
+              {props.selected.layerBands.map((item, index) => (
+                <li key={`${item.zLow}-${item.zHigh}-${index}`}>
+                  {item.zLow}–{item.zHigh} mm at {item.height} mm
+                  <button
+                    type="button"
+                    onClick={() =>
+                      props.onEdit((project) => ({
+                        ...project,
+                        objects: project.objects.map((object) =>
+                          object.id === props.selected?.id
+                            ? {
+                                ...object,
+                                layerBands: object.layerBands.filter(
+                                  (_, bandIndex) => bandIndex !== index,
+                                ),
+                              }
+                            : object,
+                        ),
+                      }))
+                    }
+                  >
+                    Remove
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>
+              One layer height is used until you add a band. Heights are from
+              the bed.
+            </p>
+          )}
         </section>
       ) : (
         <p>
-          Import an STL or 3MF, or drop a 20 mm cube on the plate. Drag a part
-          to move it. Orbit with the right mouse button or trackpad.
+          Import an STL, 3MF, or STEP file, or drop a 20 mm cube on the plate.
+          Drag a part to move it. Orbit with the right mouse button or trackpad.
         </p>
       )}
+      <h3>Calibration</h3>
+      <div className="row">
+        {(
+          [
+            ["temperature", "Temperature"],
+            ["flow", "Flow"],
+            ["retraction", "Retraction"],
+            ["pressure-advance", "Pressure advance"],
+            ["volumetric", "Volumetric"],
+          ] as const
+        ).map(([kind, label]) => (
+          <button
+            key={kind}
+            type="button"
+            onClick={() => props.onCalibration(kind)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className="row">
         <button
           type="button"
@@ -1044,6 +1390,7 @@ function Printers(props: {
   });
   const [watching, setWatching] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
+  const [liveUrl, setLiveUrl] = useState<string | null>(null);
   useEffect(() => {
     const serial = props.printers[0]?.serial;
     if (!watching || !serial) {
@@ -1275,13 +1622,48 @@ function Printers(props: {
       <section>
         <h3>Chamber camera</h3>
         <p>
-          Still frames from the printer, refreshed every few seconds. Install
-          ffmpeg for this view.
+          Live view is a decoded MJPEG stream from the printer. Still frames
+          refresh every few seconds if the stream is unavailable. Install ffmpeg
+          for either view.
         </p>
-        <button type="button" onClick={() => setWatching((value) => !value)}>
-          {watching ? "Stop camera" : "Show camera"}
-        </button>
-        {frame ? (
+        <div className="row">
+          <button type="button" onClick={() => setWatching((value) => !value)}>
+            {watching ? "Stop stills" : "Show stills"}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const serial = props.printers[0]?.serial;
+              if (!serial) return;
+              if (liveUrl) {
+                setLiveUrl(null);
+                void api
+                  .stopCamera()
+                  .catch((reason: unknown) => props.onError(messageOf(reason)));
+                return;
+              }
+              void api
+                .startCamera(serial)
+                .then((url) => setLiveUrl(url))
+                .catch((reason: unknown) => props.onError(messageOf(reason)));
+            }}
+          >
+            {liveUrl ? "Stop live view" : "Live view"}
+          </button>
+        </div>
+        {liveUrl ? (
+          <img
+            className="camera-still"
+            alt="Live chamber camera"
+            src={liveUrl}
+            onError={() =>
+              props.onError(
+                "The live view did not start. Check ffmpeg and the printer camera, or use still frames.",
+              )
+            }
+          />
+        ) : null}
+        {frame && !liveUrl ? (
           <img className="camera-still" alt="Chamber camera" src={frame} />
         ) : null}
       </section>
@@ -1721,6 +2103,16 @@ async function notifyJob(stateName: string, job: string) {
   }
   const title = stateName === "FINISH" ? "Print finished" : "Print failed";
   await sendNotification({ title, body: job || title });
+}
+
+function placementOf(object: ModelObject) {
+  return {
+    path: object.sourcePath,
+    center: object.center,
+    rotationDeg: object.rotationDeg,
+    scale: object.scale,
+    position: object.position,
+  };
 }
 
 function messageOf(reason: unknown): string {

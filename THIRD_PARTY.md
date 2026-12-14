@@ -24,6 +24,7 @@ The Bambu cloud HTTP API is unofficial. Requests are the documented login, prefe
 | tauri-plugin-dialog, tauri-plugin-notification | File dialogs and notifications | MIT OR Apache-2.0 |
 | React, Vite, TypeScript | User interface | MIT |
 | three.js | Plate viewport | MIT |
+| occt-import-js 0.0.23 | STEP tessellation (OpenCascade) | LGPL-2.1 |
 | serde, serde_json, thiserror | Data and errors | MIT OR Apache-2.0 |
 | zip | 3MF and project packages | MIT |
 | quick-xml | 3MF model XML | MIT |

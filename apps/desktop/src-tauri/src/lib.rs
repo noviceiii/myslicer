@@ -26,7 +26,11 @@ pub fn run() {
             commands::find_presets,
             commands::import_model,
             commands::insert_cube,
+            commands::insert_calibration,
             commands::import_triangles,
+            commands::read_model_bytes,
+            commands::cut_model,
+            commands::boolean_models,
             commands::arrange_on_plate,
             commands::lay_flat,
             commands::seat,
@@ -50,6 +54,8 @@ pub fn run() {
             commands::delete_spool,
             commands::set_ams,
             commands::camera_snapshot,
+            commands::start_camera_stream,
+            commands::stop_camera_stream,
         ])
         .run(tauri::generate_context!())
         .expect("MySlicer failed to start");

@@ -37,7 +37,38 @@ export const api = {
     command<ImportedModel[]>("import_model", { path }),
   importTriangles: (name: string, vertices: number[]) =>
     command<ImportedModel>("import_triangles", { name, vertices }),
+  readModelBytes: (path: string) =>
+    command<string>("read_model_bytes", { path }),
   insertCube: () => command<ImportedModel>("insert_cube"),
+  insertCalibration: (kind: string) =>
+    command<ImportedModel>("insert_calibration", { kind }),
+  cut: (
+    placement: {
+      path: string;
+      center: Vec3;
+      rotationDeg: Vec3;
+      scale: Vec3;
+      position: Vec3;
+    },
+    worldZ: number,
+  ) => command<ImportedModel[]>("cut_model", { placement, worldZ }),
+  boolean: (
+    left: {
+      path: string;
+      center: Vec3;
+      rotationDeg: Vec3;
+      scale: Vec3;
+      position: Vec3;
+    },
+    right: {
+      path: string;
+      center: Vec3;
+      rotationDeg: Vec3;
+      scale: Vec3;
+      position: Vec3;
+    },
+    operation: "union" | "difference" | "intersection",
+  ) => command<ImportedModel>("boolean_models", { left, right, operation }),
   arrange: (
     items: Array<{ id: string; width: number; depth: number }>,
     gap: number,
@@ -156,6 +187,9 @@ export const api = {
   setAms: (printerSerial: string, slots: Array<string | null>) =>
     command<void>("set_ams", { layout: { printerSerial, slots } }),
   camera: (serial: string) => command<string>("camera_snapshot", { serial }),
+  startCamera: (serial: string) =>
+    command<string>("start_camera_stream", { serial }),
+  stopCamera: () => command<void>("stop_camera_stream"),
 };
 
 export async function assetUrl(path: string): Promise<string> {

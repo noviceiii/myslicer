@@ -31,6 +31,10 @@ jobs:
           cache: npm
           package-manager-cache: false
 
+      - name: Allow long Windows paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
+
       - name: Install macOS build tools
         if: runner.os == 'macOS'
         run: brew install openssl@3 pkg-config cmake ninja gettext libtool automake autoconf texinfo
@@ -62,6 +66,60 @@ jobs:
       - name: Copy the engine into the app bundle
         run: node scripts/install-engine.mjs --into apps/desktop/src-tauri/target/release/bundle
 
+      - name: Import the Apple signing certificate
+        if: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' }}
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+        run: |
+          echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/developer-id.p12"
+          security create-keychain -p "" "$RUNNER_TEMP/build.keychain"
+          security default-keychain -s "$RUNNER_TEMP/build.keychain"
+          security unlock-keychain -p "" "$RUNNER_TEMP/build.keychain"
+          security import "$RUNNER_TEMP/developer-id.p12" -k "$RUNNER_TEMP/build.keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "" "$RUNNER_TEMP/build.keychain"
+          rm -f "$RUNNER_TEMP/developer-id.p12"
+
+      - name: Codesign and notarize the macOS app
+        if: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' }}
+        env:
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          app=$(find apps/desktop/src-tauri/target/release/bundle/macos -name '*.app' -print -quit)
+          test -n "$app"
+          codesign --force --deep --options runtime --timestamp --sign "$APPLE_SIGNING_IDENTITY" "$app"
+          team="${APPLE_TEAM_ID:-8W6JSRN27F}"
+          if [ -n "${APPLE_ID}" ] && [ -n "${APPLE_PASSWORD}" ]; then
+            zip="$RUNNER_TEMP/MySlicer.zip"
+            ditto -c -k --keepParent "$app" "$zip"
+            xcrun notarytool submit "$zip" --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$team" --wait
+            xcrun stapler staple "$app"
+          fi
+
+      - name: Sign Windows installers
+        if: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE != '' }}
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $bytes = [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE)
+          $pfx = Join-Path $env:RUNNER_TEMP "authenticode.pfx"
+          [IO.File]::WriteAllBytes($pfx, $bytes)
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe |
+            Where-Object { $_.FullName -match "\\x64\\" } |
+            Select-Object -Last 1
+          if (-not $signtool) { throw "signtool.exe was not found in the Windows SDK." }
+          Get-ChildItem "apps/desktop/src-tauri/target/release/bundle" -Recurse -Include *.exe,*.msi | ForEach-Object {
+            & $signtool.FullName sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f $pfx /p $env:WINDOWS_CERTIFICATE_PASSWORD $_.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed for $($_.FullName)" }
+          }
+          Remove-Item $pfx
+
       - name: Attach bundles to the GitHub release
         uses: softprops/action-gh-release@v2
         with:
@@ -69,7 +127,7 @@ jobs:
           name: MySlicer ${{ github.ref_name }}
           body: |
             MySlicer ${{ github.ref_name }} is AGPL-3.0 and includes the OrcaSlicer 2.5.3 engine built from the pinned source.
-            These artifacts are unsigned unless you follow docs/development.md.
+            macOS and Windows artifacts are signed when the repository secrets in docs/development.md are set. Otherwise they are unsigned.
           files: apps/desktop/src-tauri/target/release/bundle/**/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

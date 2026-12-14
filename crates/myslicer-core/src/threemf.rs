@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{BufReader, Write};
 use std::path::Path;
@@ -15,6 +15,24 @@ pub struct MeshObject {
     pub triangles: Vec<[Vec3; 3]>,
     /// Row-major 3x3 then translation. Identity leaves the mesh where it is.
     pub transform: [f64; 12],
+    /// `(triangle index, state)` with state 1 = enforcer and 2 = blocker.
+    pub support_paint: Vec<(u32, u8)>,
+    pub seam_paint: Vec<u32>,
+    /// Orca layer-height profile as repeating `z, height` pairs.
+    pub layer_profile: Vec<f64>,
+}
+
+impl MeshObject {
+    pub fn plain(name: impl Into<String>, triangles: Vec<[Vec3; 3]>, transform: [f64; 12]) -> Self {
+        Self {
+            name: name.into(),
+            triangles,
+            transform,
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_profile: Vec::new(),
+        }
+    }
 }
 
 pub fn write_3mf(path: &Path, objects: &[MeshObject]) -> CoreResult<()> {
@@ -27,6 +45,7 @@ pub fn write_3mf(path: &Path, objects: &[MeshObject]) -> CoreResult<()> {
         std::fs::create_dir_all(parent).map_err(|error| CoreError::write(path, error))?;
     }
     let model = build_model_xml(objects)?;
+    let profile = layer_profile_text(objects);
     let file = File::create(path).map_err(|error| CoreError::write(path, error))?;
     let mut zip = zip::ZipWriter::new(file);
     let opts = zip::write::SimpleFileOptions::default()
@@ -34,6 +53,14 @@ pub fn write_3mf(path: &Path, objects: &[MeshObject]) -> CoreResult<()> {
     write_entry(&mut zip, "[Content_Types].xml", CONTENT_TYPES, opts)?;
     write_entry(&mut zip, "_rels/.rels", RELS, opts)?;
     write_entry(&mut zip, "3D/3dmodel.model", &model, opts)?;
+    if !profile.is_empty() {
+        write_entry(
+            &mut zip,
+            "Metadata/Slic3r_PE_layer_heights_profile.txt",
+            &profile,
+            opts,
+        )?;
+    }
     zip.finish()
         .map_err(|error| CoreError::Message(format!("Could not finish the 3MF: {error}")))?;
     Ok(())
@@ -56,7 +83,7 @@ fn write_entry(
 fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="UTF-8"?>
-<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">
+<model unit="millimeter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06">
  <resources>
 "#,
     );
@@ -67,6 +94,8 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
             escape(&object.name)
         ));
         let mut map: HashMap<(i64, i64, i64), u32> = HashMap::new();
+        let support: HashMap<u32, u8> = object.support_paint.iter().copied().collect();
+        let seam: HashSet<u32> = object.seam_paint.iter().copied().collect();
         let mut indices: Vec<[u32; 3]> = Vec::with_capacity(object.triangles.len());
         for triangle in &object.triangles {
             let mut tri = [0; 3];
@@ -89,11 +118,22 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
             indices.push(tri);
         }
         xml.push_str("    </vertices>\n    <triangles>\n");
-        for tri in indices {
+        for (triangle_index, tri) in indices.iter().enumerate() {
+            let index = u32::try_from(triangle_index).unwrap_or(u32::MAX);
             xml.push_str(&format!(
-                "     <triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"/>\n",
+                "     <triangle v1=\"{}\" v2=\"{}\" v3=\"{}\"",
                 tri[0], tri[1], tri[2]
             ));
+            if let Some(state) = support.get(&index) {
+                xml.push_str(&format!(
+                    " slic3rpe:custom_supports=\"{}\"",
+                    support_nibble(*state)
+                ));
+            }
+            if seam.contains(&index) {
+                xml.push_str(" slic3rpe:custom_seam=\"4\"");
+            }
+            xml.push_str("/>\n");
         }
         xml.push_str("    </triangles>\n   </mesh>\n  </object>\n");
     }
@@ -112,6 +152,35 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
     }
     xml.push_str(" </build>\n</model>\n");
     Ok(xml)
+}
+
+/// OrcaSlicer `TriangleSelector::serialize` stores an unsplit facet as four bits:
+/// split count 0, then the 2-bit state. State 1 (enforcer) is the hex digit `4`.
+/// State 2 (blocker) is `8`.
+fn support_nibble(state: u8) -> &'static str {
+    if state == 2 {
+        "8"
+    } else {
+        "4"
+    }
+}
+
+fn layer_profile_text(objects: &[MeshObject]) -> String {
+    let mut out = String::new();
+    for (index, object) in objects.iter().enumerate() {
+        if object.layer_profile.len() < 4 || !object.layer_profile.len().is_multiple_of(2) {
+            continue;
+        }
+        out.push_str(&format!("object_id={}|", index + 1));
+        for (pair, value) in object.layer_profile.iter().enumerate() {
+            if pair > 0 {
+                out.push(';');
+            }
+            out.push_str(&fmt(*value));
+        }
+        out.push('\n');
+    }
+    out
 }
 
 fn quantize(vertex: Vec3) -> CoreResult<(i64, i64, i64)> {
@@ -453,15 +522,7 @@ mod tests {
         let center = mesh.bounds().unwrap().center();
         let transform =
             threemf_transform(center, [0.0, 0.0, 0.0], [1.0, 1.0, 1.0], [15.0, 5.0, 5.0]);
-        write_3mf(
-            &path,
-            &[MeshObject {
-                name: "cube".into(),
-                triangles,
-                transform,
-            }],
-        )
-        .unwrap();
+        write_3mf(&path, &[MeshObject::plain("cube", triangles, transform)]).unwrap();
         let baked = read_3mf_meshes(&path).unwrap();
         assert_eq!(baked.len(), 1);
         assert_eq!(baked[0].triangles.len(), 12);
@@ -472,6 +533,39 @@ mod tests {
             .map(|vertex| vertex[0])
             .fold(f64::INFINITY, f64::min);
         assert!((min_x - 10.0).abs() < 1e-3, "min x was {min_x}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn writes_orca_paint_and_layer_profile() {
+        let dir = std::env::temp_dir().join(format!("myslicer-paint-{}", std::process::id()));
+        let path = dir.join("painted.3mf");
+        let mut object = MeshObject::plain(
+            "cube",
+            cube_triangles(10.0),
+            [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0],
+        );
+        object.support_paint = vec![(0, 1), (1, 2)];
+        object.seam_paint = vec![0];
+        object.layer_profile = vec![0.0, 0.2, 10.0, 0.12];
+        write_3mf(&path, &[object]).unwrap();
+        let mut zip = zip::ZipArchive::new(File::open(&path).unwrap()).unwrap();
+        let mut model = String::new();
+        std::io::Read::read_to_string(&mut zip.by_name("3D/3dmodel.model").unwrap(), &mut model)
+            .unwrap();
+        assert!(model.contains("slic3rpe:custom_supports=\"4\""));
+        assert!(model.contains("slic3rpe:custom_supports=\"8\""));
+        assert!(model.contains("slic3rpe:custom_seam=\"4\""));
+        let mut profile = String::new();
+        std::io::Read::read_to_string(
+            &mut zip
+                .by_name("Metadata/Slic3r_PE_layer_heights_profile.txt")
+                .unwrap(),
+            &mut profile,
+        )
+        .unwrap();
+        assert!(profile.starts_with("object_id=1|"));
+        assert!(profile.contains("0.12"));
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -64,7 +64,6 @@ jobs:
 
   bundle:
     name: Bundle (${{ matrix.os }})
-    needs: test
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     strategy:
@@ -85,6 +84,10 @@ jobs:
           node-version: 22
           cache: npm
           package-manager-cache: false
+
+      - name: Allow long Windows paths
+        if: runner.os == 'Windows'
+        run: git config --system core.longpaths true
 
       - name: Install macOS build tools
         if: runner.os == 'macOS'

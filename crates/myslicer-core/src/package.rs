@@ -161,6 +161,9 @@ mod tests {
             bounds_max: [20.0, 20.0, 20.0],
             filament_index: 0,
             plate_id: "plate-1".into(),
+            support_paint: Vec::new(),
+            seam_paint: Vec::new(),
+            layer_bands: Vec::new(),
         });
         let packed = root.join("demo.myslicer");
         pack_project(&project, &packed).unwrap();
