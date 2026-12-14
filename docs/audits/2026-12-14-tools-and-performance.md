@@ -11,7 +11,9 @@ Headless Chrome on this Linux machine, SwiftShader (no GPU), 1280×800, the same
 | 12 | 59 |
 | 200,000 | 9.5 |
 
-A 200,000-triangle mesh is a large STL. 9.5 fps is the software renderer, not a Mac GPU. The viewport now caps the pixel ratio at 1.5 so a high-density display does not multiply that fill cost. Native startup time and the engine binary size still need a finished macOS or Windows bundle. Those jobs build OrcaSlicer from source and had not produced an artifact when this note was written.
+A 200,000-triangle mesh is a large STL. 9.5 fps is the software renderer, not a Mac GPU. The viewport now caps the pixel ratio at 1.5 so a high-density display does not multiply that fill cost.
+
+Native startup time and the engine binary size still need a finished bundle. On commit `2e0b6a3` the Windows bundle failed in about four minutes: `build_win.bat -u` installs prerequisites and then exits, telling the shell to restart, so the slicer was never compiled. 0.1.3 drops `-u`. The macOS engine build on that commit was still compiling when this note was written.
 
 ## Usability
 

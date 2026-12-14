@@ -70,7 +70,7 @@ To sign on your Mac instead:
 3. Install Node 22.
 4. Install WebView2 if it is not already present. Current Windows 11 installs include it.
 5. OpenSSL is compiled from source on Windows by the `vendored` feature of the `openssl` crate. You do not need a separate OpenSSL install. The first build is slower because of that.
-6. Build the engine with `npm run build:engine`. That runs `build_win.bat -dsu` inside `third_party\OrcaSlicer` and copies the executable into `apps\desktop\src-tauri\engine`. `-u` installs CMake, Perl, and Git with WinGet when they are missing.
+6. Build the engine with `npm run build:engine`. That runs `build_win.bat -ds` inside `third_party\OrcaSlicer` and copies the executable into `apps\desktop\src-tauri\engine`. GitHub's Windows runners already have CMake, Perl, and Git. The script's `-u` install stops the shell and does not continue into the build, so CI does not pass `-u`.
 
 In PowerShell, from this repo:
 

@@ -74,6 +74,13 @@ pub struct ModelObject {
     /// Triangles forced to be the seam. Stored as `slic3rpe:custom_seam`.
     #[serde(default)]
     pub seam_paint: Vec<u32>,
+    /// Triangles that receive fuzzy skin. Stored as `slic3rpe:fuzzy_skin`.
+    #[serde(default)]
+    pub fuzzy_paint: Vec<u32>,
+    /// Filament index painted on a triangle, starting at 1. Stored as
+    /// `slic3rpe:mmu_segmentation`.
+    #[serde(default)]
+    pub color_paint: Vec<FacetPaint>,
     /// Inclusive Z bands, in millimeters from the bed, with a layer height.
     #[serde(default)]
     pub layer_bands: Vec<LayerBand>,
@@ -131,7 +138,7 @@ impl Project {
 pub fn validate_project(project: &Project) -> CoreResult<()> {
     if project.version != 1 {
         return Err(CoreError::Message(format!(
-            "This project uses version {}, and MySlicer 0.1.2 opens version 1.",
+            "This project uses version {}, and MySlicer 0.1.3 opens version 1.",
             project.version
         )));
     }
@@ -229,6 +236,14 @@ pub fn validate_project(project: &Project) -> CoreResult<()> {
                 )));
             }
         }
+        for paint in &object.color_paint {
+            if !(1..=32).contains(&paint.state) {
+                return Err(CoreError::Message(format!(
+                    "Color paint on '{}' must name a filament from 1 to 32.",
+                    object.name
+                )));
+            }
+        }
         for band in &object.layer_bands {
             if !band.z_low.is_finite() || !band.z_high.is_finite() || !band.height.is_finite() {
                 return Err(CoreError::Message(format!(
@@ -318,6 +333,8 @@ mod tests {
             plate_id: plate_id.into(),
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_bands: Vec::new(),
         }
     }

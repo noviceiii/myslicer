@@ -20,7 +20,7 @@ if (process.platform === "darwin") {
   args = ["-x", "-j", jobs];
 } else if (process.platform === "win32") {
   command = "cmd.exe";
-  args = ["/d", "/s", "/c", "build_win.bat", "-dsu", "-j", jobs];
+  args = ["/d", "/s", "/c", "build_win.bat", "-ds", "-j", jobs];
 } else {
   command = "./build_linux.sh";
   args = ["-ds", "-j", jobs];

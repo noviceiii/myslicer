@@ -31,6 +31,8 @@ pub fn run() {
             commands::read_model_bytes,
             commands::cut_model,
             commands::boolean_models,
+            commands::measure_model,
+            commands::emboss_model,
             commands::arrange_on_plate,
             commands::lay_flat,
             commands::seat,

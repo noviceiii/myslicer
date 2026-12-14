@@ -48,6 +48,8 @@ export interface ModelObject {
   plateId: string;
   supportPaint: Array<{ triangle: number; state: number }>;
   seamPaint: number[];
+  fuzzyPaint: number[];
+  colorPaint: Array<{ triangle: number; state: number }>;
   layerBands: Array<{ zLow: number; zHigh: number; height: number }>;
 }
 

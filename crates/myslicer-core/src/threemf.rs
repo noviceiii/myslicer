@@ -18,6 +18,8 @@ pub struct MeshObject {
     /// `(triangle index, state)` with state 1 = enforcer and 2 = blocker.
     pub support_paint: Vec<(u32, u8)>,
     pub seam_paint: Vec<u32>,
+    pub fuzzy_paint: Vec<u32>,
+    pub color_paint: Vec<(u32, u8)>,
     /// Orca layer-height profile as repeating `z, height` pairs.
     pub layer_profile: Vec<f64>,
 }
@@ -30,6 +32,8 @@ impl MeshObject {
             transform,
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_profile: Vec::new(),
         }
     }
@@ -96,6 +100,8 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
         let mut map: HashMap<(i64, i64, i64), u32> = HashMap::new();
         let support: HashMap<u32, u8> = object.support_paint.iter().copied().collect();
         let seam: HashSet<u32> = object.seam_paint.iter().copied().collect();
+        let fuzzy: HashSet<u32> = object.fuzzy_paint.iter().copied().collect();
+        let color: HashMap<u32, u8> = object.color_paint.iter().copied().collect();
         let mut indices: Vec<[u32; 3]> = Vec::with_capacity(object.triangles.len());
         for triangle in &object.triangles {
             let mut tri = [0; 3];
@@ -133,6 +139,15 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
             if seam.contains(&index) {
                 xml.push_str(" slic3rpe:custom_seam=\"4\"");
             }
+            if fuzzy.contains(&index) {
+                xml.push_str(" slic3rpe:fuzzy_skin=\"4\"");
+            }
+            if let Some(state) = color.get(&index) {
+                xml.push_str(&format!(
+                    " slic3rpe:mmu_segmentation=\"{}\"",
+                    facet_code(*state)
+                ));
+            }
             xml.push_str("/>\n");
         }
         xml.push_str("    </triangles>\n   </mesh>\n  </object>\n");
@@ -157,12 +172,31 @@ fn build_model_xml(objects: &[MeshObject]) -> CoreResult<String> {
 /// OrcaSlicer `TriangleSelector::serialize` stores an unsplit facet as four bits:
 /// split count 0, then the 2-bit state. State 1 (enforcer) is the hex digit `4`.
 /// State 2 (blocker) is `8`.
-fn support_nibble(state: u8) -> &'static str {
-    if state == 2 {
-        "8"
-    } else {
-        "4"
+/// Orca stores an unsplit facet as hex nibbles. States 0–2 are one digit
+/// (`4` enforces or paints filament 1, `8` blocks or paints filament 2).
+/// States 3–17 prepend that value minus 3 to the digit `C`.
+fn facet_code(state: u8) -> String {
+    if state <= 2 {
+        return hex_digit(u32::from(state) << 2);
     }
+    if state <= 17 {
+        return format!("{}C", hex_digit(u32::from(state - 3)));
+    }
+    format!("{}FC", hex_digit(u32::from(state.saturating_sub(18))))
+}
+
+fn support_nibble(state: u8) -> String {
+    facet_code(state)
+}
+
+fn hex_digit(nibble: u32) -> String {
+    let nibble = nibble & 0xF;
+    let ch = if nibble < 10 {
+        char::from(b'0' + nibble as u8)
+    } else {
+        char::from(b'A' + nibble as u8 - 10)
+    };
+    ch.to_string()
 }
 
 fn layer_profile_text(objects: &[MeshObject]) -> String {

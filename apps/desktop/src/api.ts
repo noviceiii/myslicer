@@ -52,6 +52,31 @@ export const api = {
     },
     worldZ: number,
   ) => command<ImportedModel[]>("cut_model", { placement, worldZ }),
+  measure: (placement: {
+    path: string;
+    center: Vec3;
+    rotationDeg: Vec3;
+    scale: Vec3;
+    position: Vec3;
+  }) =>
+    command<{
+      width: number;
+      depth: number;
+      height: number;
+      volume: number;
+      triangles: number;
+    }>("measure_model", { placement }),
+  emboss: (
+    placement: {
+      path: string;
+      center: Vec3;
+      rotationDeg: Vec3;
+      scale: Vec3;
+      position: Vec3;
+    },
+    text: string,
+    depth: number,
+  ) => command<ImportedModel>("emboss_model", { placement, text, depth }),
   boolean: (
     left: {
       path: string;

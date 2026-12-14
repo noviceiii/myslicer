@@ -6,7 +6,14 @@ import { positionsFromMesh } from "../lib/mesh";
 import { placement } from "../lib/transform";
 import type { ModelObject, Project, Vec3 } from "../types";
 
-export type PaintMode = "off" | "support-enforcer" | "support-blocker" | "seam";
+export type PaintMode =
+  | "off"
+  | "support-enforcer"
+  | "support-blocker"
+  | "seam"
+  | "fuzzy"
+  | "color-1"
+  | "color-2";
 
 interface Props {
   project: Project;
@@ -15,6 +22,7 @@ interface Props {
   paintMode: PaintMode;
   onSelect: (id: string | null) => void;
   onMove: (id: string, position: Vec3, commit: boolean) => void;
+  onNudge: (id: string, position: Vec3, rotationDeg: Vec3) => void;
   onPaint: (id: string, triangle: number) => void;
   onPreviewError: (message: string) => void;
 }
@@ -26,10 +34,11 @@ export function Viewport({
   paintMode,
   onSelect,
   onMove,
+  onNudge,
   onPaint,
   onPreviewError,
 }: Props) {
-  const host = useRef<HTMLDivElement>(null);
+  const host = useRef<HTMLButtonElement>(null);
   const state = useRef({
     project,
     previews,
@@ -37,6 +46,7 @@ export function Viewport({
     paintMode,
     onSelect,
     onMove,
+    onNudge,
     onPaint,
     onPreviewError,
   });
@@ -47,6 +57,7 @@ export function Viewport({
     paintMode,
     onSelect,
     onMove,
+    onNudge,
     onPaint,
     onPreviewError,
   };
@@ -171,7 +182,7 @@ export function Viewport({
         );
         material.emissiveIntensity =
           object.id === state.current.selectedId ? 0.25 : 0;
-        const signature = `${object.supportPaint.length}:${object.seamPaint.length}:${object.supportPaint.at(-1)?.triangle ?? ""}:${object.seamPaint.at(-1) ?? ""}`;
+        const signature = `${object.supportPaint.length}:${object.seamPaint.length}:${object.fuzzyPaint.length}:${object.colorPaint.length}:${object.supportPaint.at(-1)?.triangle ?? ""}:${object.colorPaint.at(-1)?.triangle ?? ""}`;
         if (
           mesh.userData.paintSig !== signature &&
           mesh.geometry.getAttribute("position")
@@ -197,6 +208,7 @@ export function Viewport({
     };
 
     const onDown = (event: PointerEvent) => {
+      element.focus();
       ndc(event);
       raycaster.setFromCamera(pointer, camera);
       const hits = raycaster.intersectObjects([...meshes.values()]);
@@ -264,9 +276,39 @@ export function Viewport({
       dragging = null;
       controls.enabled = true;
     };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.target !== element) {
+        return;
+      }
+      const id = state.current.selectedId;
+      if (!id || state.current.paintMode !== "off") {
+        return;
+      }
+      const object = state.current.project.objects.find(
+        (item) => item.id === id,
+      );
+      if (!object) {
+        return;
+      }
+      const step = event.shiftKey ? 10 : 1;
+      const position: Vec3 = [...object.position];
+      const rotationDeg: Vec3 = [...object.rotationDeg];
+      if (event.key === "ArrowLeft") position[0] -= step;
+      else if (event.key === "ArrowRight") position[0] += step;
+      else if (event.key === "ArrowUp") position[1] += step;
+      else if (event.key === "ArrowDown") position[1] -= step;
+      else if (event.key === "PageUp") position[2] += step;
+      else if (event.key === "PageDown") position[2] -= step;
+      else if (event.key === "[") rotationDeg[2] -= 15;
+      else if (event.key === "]") rotationDeg[2] += 15;
+      else return;
+      event.preventDefault();
+      state.current.onNudge(id, position, rotationDeg);
+    };
     renderer.domElement.addEventListener("pointerdown", onDown);
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    element.addEventListener("keydown", onKey);
 
     return () => {
       cancelAnimationFrame(frame);
@@ -274,13 +316,21 @@ export function Viewport({
       renderer.domElement.removeEventListener("pointerdown", onDown);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      element.removeEventListener("keydown", onKey);
       controls.dispose();
       renderer.dispose();
       element.removeChild(renderer.domElement);
     };
   }, [project.plate.width, project.plate.depth]);
 
-  return <div className="viewport" ref={host} />;
+  return (
+    <button
+      type="button"
+      className="viewport"
+      ref={host}
+      aria-label="Plate view. Arrow keys nudge the selection. Page Up and Page Down change height. Bracket keys rotate."
+    />
+  );
 }
 
 function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
@@ -311,10 +361,25 @@ function paintVertices(mesh: THREE.Mesh, object: ModelObject) {
   for (const triangle of object.seamPaint) {
     tint(triangle, 0.16, 0.36, 0.82);
   }
+  for (const triangle of object.fuzzyPaint) {
+    tint(triangle, 0.55, 0.35, 0.75);
+  }
+  for (const facet of object.colorPaint) {
+    tint(
+      facet.triangle,
+      facet.state === 2 ? 0.15 : 0.85,
+      facet.state === 2 ? 0.75 : 0.65,
+      0.2,
+    );
+  }
   mesh.geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   const material = mesh.material as THREE.MeshStandardMaterial;
   material.vertexColors =
-    object.supportPaint.length + object.seamPaint.length > 0;
+    object.supportPaint.length +
+      object.seamPaint.length +
+      object.fuzzyPaint.length +
+      object.colorPaint.length >
+    0;
   material.needsUpdate = true;
 }
 

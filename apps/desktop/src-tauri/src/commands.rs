@@ -7,10 +7,10 @@ use myslicer_bambu::{
     UreqHttp,
 };
 use myslicer_core::{
-    arrange, bake_mesh, calibration_mesh, cube_triangles, cut_at_z, lay_flat_rotation,
-    mesh_boolean, new_id, pack_project, parse_boolean_op, parse_layer, read_3mf_meshes, read_stl,
-    read_zip_entry_ending_with, seat_on_bed, unpack_project, write_preview_mesh, write_stl,
-    ArrangeItem, Mesh, ModelObject, Project,
+    arrange, bake_mesh, calibration_mesh, cube_triangles, cut_at_z, emboss_text, lay_flat_rotation,
+    mesh_boolean, mesh_volume, new_id, pack_project, parse_boolean_op, parse_layer,
+    read_3mf_meshes, read_stl, read_zip_entry_ending_with, seat_on_bed, unpack_project,
+    write_preview_mesh, write_stl, ArrangeItem, Mesh, ModelObject, Project,
 };
 use myslicer_slicer::{
     bundled_engine_candidates, resolve_engine, slice_project, EngineSource, SystemRunner,
@@ -297,6 +297,8 @@ fn store_mesh(
             plate_id: "plate-1".into(),
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_bands: Vec::new(),
         },
         preview_path: preview_path.display().to_string(),
@@ -990,6 +992,8 @@ fn store_world_mesh(
             plate_id: "plate-1".into(),
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_bands: Vec::new(),
         },
         preview_path: preview_path.display().to_string(),
@@ -1046,6 +1050,47 @@ pub fn boolean_models(
         _ => "Boolean",
     };
     store_world_mesh(&data.session, name, &result)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Measurement {
+    pub width: f64,
+    pub depth: f64,
+    pub height: f64,
+    pub volume: f64,
+    pub triangles: usize,
+}
+
+#[tauri::command]
+pub fn measure_model(placement: MeshPlacement) -> Result<Measurement, String> {
+    let baked = baked_triangles(&placement)?;
+    let mesh = Mesh {
+        triangles: baked.clone(),
+    };
+    let bounds = mesh.bounds().map_err(|error| error.to_string())?;
+    let size = bounds.size();
+    let volume = mesh_volume(&baked).map_err(|error| error.to_string())?;
+    Ok(Measurement {
+        width: size[0],
+        depth: size[1],
+        height: size[2],
+        volume,
+        triangles: baked.len(),
+    })
+}
+
+#[tauri::command]
+pub fn emboss_model(
+    state: State<'_, AppState>,
+    placement: MeshPlacement,
+    text: String,
+    depth: f64,
+) -> Result<ImportedModel, String> {
+    let baked = baked_triangles(&placement)?;
+    let raised = emboss_text(&baked, &text, depth).map_err(|error| error.to_string())?;
+    let data = lock_data(&state)?;
+    store_world_mesh(&data.session, &format!("{text} embossed"), &raised)
 }
 
 #[tauri::command]

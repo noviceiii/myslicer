@@ -1,8 +1,8 @@
-//! Plane cuts and convex mesh booleans.
+//! Plane cuts and mesh booleans.
 //!
-//! A cut keeps both sides and caps each open boundary. Boolean operations
-//! require convex inputs (a cube qualifies). The half-spaces come from each
-//! triangle, oriented so the mesh centroid is inside.
+//! A cut keeps both sides and caps each open boundary. Booleans go through
+//! Manifold (`manifold-rust`), the same geometry library family OrcaSlicer's
+//! mesh booleans belong to, so the inputs do not have to be convex.
 
 use std::collections::HashMap;
 
@@ -69,36 +69,131 @@ pub fn cut_with_plane(
 }
 
 pub fn mesh_boolean(left: &[Triangle], right: &[Triangle], op: BooleanOp) -> CoreResult<Mesh> {
-    let left_planes = convex_planes(left)?;
-    let right_planes = convex_planes(right)?;
-    let result = match op {
-        BooleanOp::Intersection => {
-            let mut out = clip_inside(left, &right_planes);
-            out.extend(clip_inside(right, &left_planes));
-            out
-        }
-        BooleanOp::Difference => {
-            let mut out = clip_outside(left, &right_planes);
-            out.extend(flip_mesh(&clip_inside(right, &left_planes)));
-            out
-        }
-        BooleanOp::Union => {
-            let mut out = clip_outside(left, &right_planes);
-            out.extend(clip_outside(right, &left_planes));
-            out
-        }
+    let a = soup_to_manifold(left)?;
+    let b = soup_to_manifold(right)?;
+    let combined = match op {
+        BooleanOp::Union => a.union(&b),
+        BooleanOp::Difference => a.difference(&b),
+        BooleanOp::Intersection => a.intersection(&b),
     };
-    let result = drop_tiny(result);
-    if result.is_empty() {
+    manifold_to_soup(&combined)
+}
+
+pub fn mesh_volume(triangles: &[Triangle]) -> CoreResult<f64> {
+    let solid = soup_to_manifold(triangles)?;
+    if solid.is_empty() {
         return Err(CoreError::Message(
-            "The Boolean result is empty. The solids need to overlap, and neither one can cover the other completely for a difference."
+            "This mesh has no closed volume to measure.".into(),
+        ));
+    }
+    Ok(solid.volume())
+}
+
+fn soup_to_manifold(triangles: &[Triangle]) -> CoreResult<manifold_rust::manifold::Manifold> {
+    use manifold_rust::manifold::Manifold;
+    use manifold_rust::types::{Error, MeshGLP};
+    use std::collections::HashMap;
+
+    if triangles.is_empty() {
+        return Err(CoreError::Message(
+            "A Boolean solid needs triangles.".into(),
+        ));
+    }
+    let mut map: HashMap<(i64, i64, i64), u32> = HashMap::new();
+    let mut verts = Vec::new();
+    let mut indices = Vec::with_capacity(triangles.len() * 3);
+    for triangle in triangles {
+        for vertex in triangle {
+            if vertex.iter().any(|n| !n.is_finite()) {
+                return Err(CoreError::Message(
+                    "The mesh contains a non-finite coordinate.".into(),
+                ));
+            }
+            let key = (
+                (vertex[0] * 1e5).round() as i64,
+                (vertex[1] * 1e5).round() as i64,
+                (vertex[2] * 1e5).round() as i64,
+            );
+            let id = if let Some(id) = map.get(&key) {
+                *id
+            } else {
+                let id = u32::try_from(verts.len() / 3).map_err(|_| {
+                    CoreError::Message("The mesh has too many vertices for a Boolean.".into())
+                })?;
+                verts.extend(vertex);
+                map.insert(key, id);
+                id
+            };
+            indices.push(id);
+        }
+    }
+    // Manifold wants faces wound so the outside is on the left. A negative
+    // signed volume means the soup is wound inward, which is how the STL
+    // writer stores a cube, so those faces are reversed before import.
+    if signed_volume(triangles) < 0.0 {
+        let (chunks, _) = indices.as_chunks_mut::<3>();
+        for chunk in chunks {
+            chunk.swap(1, 2);
+        }
+    }
+    let mesh = MeshGLP::<f64, u32> {
+        num_prop: 3,
+        vert_properties: verts,
+        tri_verts: indices,
+        ..MeshGLP::default()
+    };
+    let solid = Manifold::from_mesh_glp(&mesh);
+    if solid.status() != Error::NoError || solid.is_empty() {
+        return Err(CoreError::Message(format!(
+            "Manifold could not build a solid from this mesh ({:?}).",
+            solid.status()
+        )));
+    }
+    Ok(solid)
+}
+
+fn manifold_to_soup(solid: &manifold_rust::manifold::Manifold) -> CoreResult<Mesh> {
+    use manifold_rust::types::Error;
+    if solid.status() != Error::NoError || solid.is_empty() {
+        return Err(CoreError::Message(
+            "The Boolean result is empty. The solids need to overlap, and a difference cannot remove the whole part."
                 .into(),
         ));
     }
-    Ok(result)
+    let mesh = solid.get_mesh_glp::<f64, u32>(-1);
+    let stride = mesh.num_prop as usize;
+    if stride < 3 {
+        return Err(CoreError::Message(
+            "Manifold returned a mesh without positions.".into(),
+        ));
+    }
+    let mut triangles = Vec::with_capacity(mesh.tri_verts.len() / 3);
+    let (chunks, _) = mesh.tri_verts.as_chunks::<3>();
+    for chunk in chunks {
+        let mut corners = [[0.0; 3]; 3];
+        for (corner, index) in corners.iter_mut().zip(chunk) {
+            let start = *index as usize * stride;
+            if start + 2 >= mesh.vert_properties.len() {
+                return Err(CoreError::Message(
+                    "Manifold returned a triangle past its vertices.".into(),
+                ));
+            }
+            *corner = [
+                mesh.vert_properties[start],
+                mesh.vert_properties[start + 1],
+                mesh.vert_properties[start + 2],
+            ];
+        }
+        triangles.push(corners);
+    }
+    if triangles.is_empty() {
+        return Err(CoreError::Message(
+            "The Boolean result is empty. The solids need to overlap.".into(),
+        ));
+    }
+    Ok(triangles)
 }
 
-#[cfg(test)]
 fn signed_volume(triangles: &[Triangle]) -> f64 {
     triangles
         .iter()
@@ -134,92 +229,6 @@ fn unit_plane(origin: Vec3, normal: Vec3) -> CoreResult<Plane> {
         origin,
         normal: scale(normal, 1.0 / len),
     })
-}
-
-fn convex_planes(triangles: &[Triangle]) -> CoreResult<Vec<Plane>> {
-    if triangles.is_empty() {
-        return Err(CoreError::Message(
-            "A Boolean solid needs triangles.".into(),
-        ));
-    }
-    let centroid = centroid(triangles);
-    let mut planes = Vec::new();
-    for triangle in triangles {
-        if let Some(plane) = plane_facing(*triangle, centroid) {
-            planes.push(plane);
-        }
-    }
-    if planes.is_empty() {
-        return Err(CoreError::Message("The mesh has no usable faces.".into()));
-    }
-    let vertices = triangles.iter().flatten();
-    for vertex in vertices {
-        for plane in &planes {
-            if distance(*vertex, *plane) < -1e-3 {
-                return Err(CoreError::Message(
-                    "Boolean tools need convex solids, such as the 20 mm cube. Use Cut for a non-convex part."
-                        .into(),
-                ));
-            }
-        }
-    }
-    Ok(planes)
-}
-
-fn plane_facing(triangle: [[f64; 3]; 3], interior: Vec3) -> Option<Plane> {
-    let normal = cross(sub(triangle[1], triangle[0]), sub(triangle[2], triangle[0]));
-    let len = length(normal);
-    if len < 1e-12 {
-        return None;
-    }
-    let mut normal = scale(normal, 1.0 / len);
-    if dot(sub(interior, triangle[0]), normal) < 0.0 {
-        normal = scale(normal, -1.0);
-    }
-    Some(Plane {
-        origin: triangle[0],
-        normal,
-    })
-}
-
-fn centroid(triangles: &[Triangle]) -> Vec3 {
-    let mut sum = [0.0, 0.0, 0.0];
-    let mut count = 0.0;
-    for vertex in triangles.iter().flatten() {
-        sum = add(sum, *vertex);
-        count += 1.0;
-    }
-    scale(sum, 1.0 / count)
-}
-
-fn clip_inside(triangles: &[Triangle], planes: &[Plane]) -> Mesh {
-    let mut current: Mesh = triangles.to_vec();
-    for plane in planes {
-        let mut next = Vec::new();
-        for triangle in current {
-            next.extend(split_triangle(triangle, *plane).0);
-        }
-        current = next;
-        if current.is_empty() {
-            break;
-        }
-    }
-    current
-}
-
-fn clip_outside(triangles: &[Triangle], planes: &[Plane]) -> Mesh {
-    let mut remaining: Mesh = triangles.to_vec();
-    let mut outside = Vec::new();
-    for plane in planes {
-        let mut next = Vec::new();
-        for triangle in remaining {
-            let (inside, out) = split_triangle(triangle, *plane);
-            outside.extend(out);
-            next.extend(inside);
-        }
-        remaining = next;
-    }
-    outside
 }
 
 fn split_triangle(triangle: Triangle, plane: Plane) -> (Mesh, Mesh) {
@@ -379,20 +388,6 @@ fn fan(points: &[Vec3], outward: Vec3) -> Mesh {
     triangles
 }
 
-fn flip_mesh(triangles: &[Triangle]) -> Mesh {
-    triangles
-        .iter()
-        .map(|triangle| [triangle[0], triangle[2], triangle[1]])
-        .collect()
-}
-
-fn drop_tiny(triangles: Mesh) -> Mesh {
-    triangles
-        .into_iter()
-        .filter(|triangle| triangle_area(*triangle) > 1e-8)
-        .collect()
-}
-
 fn triangle_area(triangle: [[f64; 3]; 3]) -> f64 {
     length(cross(
         sub(triangle[1], triangle[0]),
@@ -486,10 +481,19 @@ mod tests {
         let intersection = mesh_boolean(&left, &right, BooleanOp::Intersection).unwrap();
         let difference = mesh_boolean(&left, &right, BooleanOp::Difference).unwrap();
         let union = mesh_boolean(&left, &right, BooleanOp::Union).unwrap();
-        let base = signed_volume(&left).abs();
-        assert!((signed_volume(&intersection).abs() - 125.0).abs() < 8.0);
-        assert!((signed_volume(&difference).abs() - (base - 125.0)).abs() < 8.0);
-        assert!((signed_volume(&union).abs() - (base * 2.0 - 125.0)).abs() < 8.0);
+        assert!((mesh_volume(&intersection).unwrap() - 125.0).abs() < 8.0);
+        assert!((mesh_volume(&difference).unwrap() - 875.0).abs() < 8.0);
+        assert!((mesh_volume(&union).unwrap() - 1875.0).abs() < 8.0);
+    }
+
+    #[test]
+    fn boolean_accepts_a_non_convex_result() {
+        let cube = cube_triangles(10.0);
+        let bite = translate(&cube_triangles(4.0), [6.0, 6.0, 6.0]);
+        let bitten = mesh_boolean(&cube, &bite, BooleanOp::Difference).unwrap();
+        let extra = translate(&cube_triangles(4.0), [14.0, 0.0, 0.0]);
+        let joined = mesh_boolean(&bitten, &extra, BooleanOp::Union).unwrap();
+        assert!((mesh_volume(&joined).unwrap() - 1000.0).abs() < 8.0);
     }
 
     #[test]

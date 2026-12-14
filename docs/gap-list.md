@@ -13,15 +13,15 @@ Compared with Bambu Studio and with the OrcaSlicer 2.5.3 wiki. Status is updated
 | G7 | Signed Mac and Windows releases | P1 | Prepared in 0.1.2. The release workflow signs when the secrets in `docs/development.md` are set. The Apple Team ID is `8W6JSRN27F`. The certificate files themselves are not in the repository. |
 | G8 | Support and seam painting | P1 | Done in 0.1.2. Painted facets are written with Orca's `slic3rpe:custom_supports` and `slic3rpe:custom_seam` attributes. |
 | G9 | Calibration generators (temperature, flow, pressure advance, retraction, volumetric speed) | P1 | Done in 0.1.2 as printable meshes. Cornering, input shaping, VFA, and tolerance tests are still not generated. |
-| G10 | Variable layer height, cut, Boolean, emboss, measure | P2 | Partial in 0.1.2. Layer-height bands, a plane cut, and convex Boolean are done. Emboss and measure are still open. |
+| G10 | Variable layer height, cut, Boolean, emboss, measure | P2 | Done in 0.1.3. Layer-height bands, a plane cut, Manifold booleans (including non-convex), embossed text, and a measure readout. |
 | G11 | Ironing, fuzzy skin, scarf seam, precise wall, bridging controls as their own rows | P2 | Partial. Seam position, walls, and support-critical-regions are in the catalog. The rest stay inside the Orca preset until a verified key is added. |
-| G12 | Wipe tower, flush volumes, and per-feature filament | P2 | Partial in 0.1.2. The wipe tower and a flush multiplier are process settings the engine receives. Per-feature filament is still open. AMS mapping is unchanged. |
+| G12 | Wipe tower, flush volumes, and per-feature filament | P2 | Done in 0.1.3 for the wipe tower, flush multiplier, ooze prevention, and outer-wall, inner-wall, and infill filament numbers. |
 | G13 | Multi-device farm view and print queue | P2 | Open. One connected printer at a time. |
 | G14 | Design tab (parametric CAD) | P3 | Out of scope. It is an experimental CAD modeler inside OrcaSlicer, not a slicing path. |
 | G15 | Belt printers and IDEX/IQEX parallel copy | P3 | Out of scope. The product is the X2D. |
 | G16 | Klipper, PrusaLink, and OctoPrint device pages | P3 | Out of scope. The device page speaks Bambu LAN and cloud. |
 | G17 | MakerWorld publish and plugin store | P3 | Out of scope. Those are OrcaSlicer's services, not the X2D print path. |
-| G18 | Keyboard-only 3D viewport | P2 | Open. Fields and shortcuts cover placement. The viewport itself is pointer-driven. |
+| G18 | Keyboard-only 3D viewport | P2 | Done in 0.1.3 for nudging. Focus the plate, then arrow keys move, Page Up and Page Down change height, and bracket keys rotate. Orbit stays on the pointer. |
 | G4b | Decoded RTSP video | P2 | Done in 0.1.2 as MJPEG decoded by ffmpeg. The X2D camera port is still the enclosed-printer assumption (RTSPS 322). |
 
 When a row changes, edit this file in the same commit.

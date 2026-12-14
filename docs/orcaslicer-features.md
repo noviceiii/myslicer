@@ -2,7 +2,7 @@
 
 Source: OrcaSlicer 2.5.3 (`40c05129f566f3aef354ef4f9a6b3761fc678365`) and the wiki table of contents at <https://www.orcaslicer.com/wiki> as fetched on 14 December 2026. Names below are the wiki's own groups. Nothing here is added because it "sounds like a slicer feature."
 
-Status: **done** means MySlicer 0.1.2 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
+Status: **done** means MySlicer 0.1.3 exposes it. **planned** means the bundled engine can do it and MySlicer does not show it yet. **out of scope** means it does not belong in this X2D app.
 
 ## Prepare
 
@@ -16,11 +16,13 @@ Status: **done** means MySlicer 0.1.2 exposes it. **planned** means the bundled 
 | Lay on face | planned | Lay flat uses the bounding box, not a clicked face. |
 | Split to objects / parts, instances | planned | One mesh per imported object. |
 | Variable layer height | done | Z bands on the selected object. They are written to `Metadata/Slic3r_PE_layer_heights_profile.txt` in the 3MF the engine slices. |
-| Cut and Boolean | done | Cut keeps both sides. Boolean is union, subtract, or intersect, and it requires convex solids such as the cube. |
-| Measure | planned | No measurement readout yet. |
+| Cut and Boolean | done | Cut keeps both sides. Boolean is union, subtract, or intersect through Manifold, including non-convex meshes. |
+| Measure | done | Reports size, volume, and triangle count for the selection. |
+| Emboss | done | Raises 3×5 block letters on the top of the selection and unites them with the solid. |
 | Simplify / fix model | planned | The engine repairs on slice. There is no separate fix button. |
 | Support and seam painting | done | Click faces in the viewport. Support paint is stored as Orca's `slic3rpe:custom_supports` nibbles (`4` enforcer, `8` blocker). Seam uses `slic3rpe:custom_seam`. |
-| Fuzzy-skin, color, and brim-ear painting | planned | Those paints are separate from support and seam. |
+| Fuzzy-skin and color painting | done | Fuzzy paint is `slic3rpe:fuzzy_skin`. Color paint is `slic3rpe:mmu_segmentation` for filament 1 or 2. Painting fuzzy switches the style to painted only. |
+| Brim-ear painting | planned | Brim ears are still not painted. |
 | Assemble / assembly view | planned | |
 | Emboss, SVG, image, texture displacement | out of scope | These are modeling tools. The X2D workflow starts from a mesh. |
 
@@ -90,7 +92,7 @@ Status: **done** means MySlicer 0.1.2 exposes it. **planned** means the bundled 
 | AMS slot mapping | done | Four slots per saved printer, each a spool dropdown. |
 | LAN `ams_mapping` for up to four colors | done | Built as the documented 5-element array. A fifth color is an error. |
 | Prime tower and flush multiplier | done | Basic wipe-tower switch and width. Flush multiplier is advanced and scales Orca's purge volumes. |
-| Ooze and filament-for-feature | planned | |
+| Ooze prevention and filament by feature | done | Advanced. Ooze prevention, plus filament numbers for outer walls, inner walls, and sparse infill. 0 keeps the object's filament. |
 | IDEX/IQEX parallel printing | out of scope | The X2D is not an IDEX printer. The 2.5.3 readme describes this for IDEX machines. |
 
 ## Preview
@@ -120,7 +122,7 @@ Status: **done** means MySlicer 0.1.2 exposes it. **planned** means the bundled 
 | --- | --- | --- |
 | Process, filament, and printer JSON passed to the CLI | done | `--load-settings` and `--load-filaments`. An optional Orca printer preset replaces the small X2D bed file. |
 | User-visible setting search | done | One field. Advanced rows are hidden until the toggle or a search hit. |
-| Calibration: temperature, flow, retraction, pressure advance, volumetric speed | done | Prepare inserts a printable mesh for each. Cornering, input shaping, VFA, adaptive pressure advance, and tolerance are still not generated. |
+| Calibration: temperature, flow, retraction, pressure advance, volumetric speed, cornering, input shaping, VFA, tolerance | done | Prepare inserts a printable mesh for each. Adaptive pressure advance is still not generated. |
 | CLI mode | done | That is how slicing runs. The person does not see the flags. |
 | Design tab | out of scope | Experimental CAD inside OrcaSlicer. |
 | Plugins and speed dial | out of scope | A plugin store is a second product. |

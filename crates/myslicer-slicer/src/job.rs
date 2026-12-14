@@ -70,11 +70,19 @@ pub fn slice_project(
                 )));
             }
         }
-        for triangle in &object.seam_paint {
+        for triangle in object.seam_paint.iter().chain(object.fuzzy_paint.iter()) {
             if *triangle >= triangle_count {
                 return Err(SlicerError::Message(format!(
-                    "Seam paint on '{}' points at triangle {triangle}, but the mesh has {triangle_count}.",
+                    "Paint on '{}' points at triangle {triangle}, but the mesh has {triangle_count}.",
                     object.name
+                )));
+            }
+        }
+        for paint in &object.color_paint {
+            if paint.triangle >= triangle_count {
+                return Err(SlicerError::Message(format!(
+                    "Color paint on '{}' points at triangle {}, but the mesh has {triangle_count}.",
+                    object.name, paint.triangle
                 )));
             }
         }
@@ -97,6 +105,12 @@ pub fn slice_project(
                 .map(|paint| (paint.triangle, paint.state))
                 .collect(),
             seam_paint: object.seam_paint.clone(),
+            fuzzy_paint: object.fuzzy_paint.clone(),
+            color_paint: object
+                .color_paint
+                .iter()
+                .map(|paint| (paint.triangle, paint.state))
+                .collect(),
             layer_profile,
         });
     }
@@ -264,6 +278,8 @@ mod tests {
             plate_id: "plate-1".into(),
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_bands: Vec::new(),
         });
         let engine = root.join("orca-slicer");

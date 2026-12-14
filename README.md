@@ -1,6 +1,6 @@
 # MySlicer
 
-MySlicer 0.1.2 is a desktop slicer for the Bambu Lab X2D. It is free software under [AGPL-3.0](LICENSE). The slicing engine is [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.3, built from the pinned submodule and shipped inside the app.
+MySlicer 0.1.3 is a desktop slicer for the Bambu Lab X2D. It is free software under [AGPL-3.0](LICENSE). The slicing engine is [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.3, built from the pinned submodule and shipped inside the app.
 
 Everyday settings stay on the prepare column. The rest open with one toggle, or with setting search.
 

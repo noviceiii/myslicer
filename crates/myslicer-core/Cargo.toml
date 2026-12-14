@@ -8,6 +8,7 @@ authors.workspace = true
 description = "Project model, mesh IO, and print-setting preparation for MySlicer"
 
 [dependencies]
+manifold-rust = "0.19.8"
 quick-xml = "0.37"
 serde.workspace = true
 serde_json.workspace = true

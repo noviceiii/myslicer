@@ -121,6 +121,57 @@ pub fn volumetric_tower() -> Vec<[[f64; 3]; 3]> {
     triangles
 }
 
+/// A square ring. Sharp corners show whether the printer rounds them.
+pub fn cornering_ring() -> Vec<[[f64; 3]; 3]> {
+    let mut triangles = Vec::new();
+    append(
+        &mut triangles,
+        box_triangles([0.0, 0.0, 0.0], [40.0, 8.0, 12.0]),
+    );
+    append(
+        &mut triangles,
+        box_triangles([0.0, 32.0, 0.0], [40.0, 40.0, 12.0]),
+    );
+    append(
+        &mut triangles,
+        box_triangles([0.0, 8.0, 0.0], [8.0, 32.0, 12.0]),
+    );
+    append(
+        &mut triangles,
+        box_triangles([32.0, 8.0, 0.0], [40.0, 32.0, 12.0]),
+    );
+    triangles
+}
+
+/// A thin wall with a step. The step is what input shaping is tuned against.
+pub fn input_shaping_wall() -> Vec<[[f64; 3]; 3]> {
+    let mut triangles = Vec::new();
+    append(
+        &mut triangles,
+        box_triangles([0.0, 0.0, 0.0], [50.0, 3.0, 20.0]),
+    );
+    append(
+        &mut triangles,
+        box_triangles([0.0, 0.0, 20.0], [30.0, 3.0, 40.0]),
+    );
+    triangles
+}
+
+/// A tall thin wall. Vertical fine artifacts show up as repeating bands.
+pub fn vfa_wall() -> Vec<[[f64; 3]; 3]> {
+    box_triangles([0.0, 0.0, 0.0], [40.0, 3.0, 80.0])
+}
+
+/// A plate with a square hole and a slightly smaller peg beside it.
+pub fn tolerance_pair() -> CoreResult<Vec<[[f64; 3]; 3]>> {
+    use crate::meshops::{mesh_boolean, BooleanOp};
+    let plate = box_triangles([0.0, 0.0, 0.0], [46.0, 20.0, 4.0]);
+    let cutter = box_triangles([6.0, 6.0, -0.2], [14.0, 14.0, 4.2]);
+    let opened = mesh_boolean(&plate, &cutter, BooleanOp::Difference)?;
+    let peg = box_triangles([24.0, 6.4, 4.0], [31.2, 13.6, 12.0]);
+    mesh_boolean(&opened, &peg, BooleanOp::Union)
+}
+
 pub fn calibration_mesh(kind: &str) -> CoreResult<(&'static str, Vec<[[f64; 3]; 3]>)> {
     let (name, mesh) = match kind {
         "temperature" => ("Temperature tower 190-230", temperature_tower()),
@@ -128,9 +179,13 @@ pub fn calibration_mesh(kind: &str) -> CoreResult<(&'static str, Vec<[[f64; 3]; 
         "retraction" => ("Retraction pillars", retraction_pillars()),
         "pressure-advance" => ("Pressure advance steps", pressure_advance_steps()),
         "volumetric" => ("Volumetric speed tower", volumetric_tower()),
+        "cornering" => ("Cornering ring", cornering_ring()),
+        "input-shaping" => ("Input shaping wall", input_shaping_wall()),
+        "vfa" => ("VFA wall", vfa_wall()),
+        "tolerance" => ("Tolerance peg and hole", tolerance_pair()?),
         other => {
             return Err(CoreError::Message(format!(
-                "Unknown calibration '{other}'. Use temperature, flow, retraction, pressure-advance, or volumetric."
+                "Unknown calibration '{other}'. Use temperature, flow, retraction, pressure-advance, volumetric, cornering, input-shaping, vfa, or tolerance."
             )));
         }
     };
@@ -153,6 +208,10 @@ mod tests {
             "retraction",
             "pressure-advance",
             "volumetric",
+            "cornering",
+            "input-shaping",
+            "vfa",
+            "tolerance",
         ] {
             let (name, triangles) = calibration_mesh(kind).unwrap();
             assert!(!name.is_empty());

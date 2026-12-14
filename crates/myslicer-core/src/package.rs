@@ -163,6 +163,8 @@ mod tests {
             plate_id: "plate-1".into(),
             support_paint: Vec::new(),
             seam_paint: Vec::new(),
+            fuzzy_paint: Vec::new(),
+            color_paint: Vec::new(),
             layer_bands: Vec::new(),
         });
         let packed = root.join("demo.myslicer");

@@ -16,6 +16,9 @@ jobs:
         os: [macos-latest, windows-latest]
     permissions:
       contents: write
+    env:
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -67,7 +70,7 @@ jobs:
         run: node scripts/install-engine.mjs --into apps/desktop/src-tauri/target/release/bundle
 
       - name: Import the Apple signing certificate
-        if: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' }}
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -81,7 +84,7 @@ jobs:
           rm -f "$RUNNER_TEMP/developer-id.p12"
 
       - name: Codesign and notarize the macOS app
-        if: ${{ runner.os == 'macOS' && secrets.APPLE_CERTIFICATE != '' }}
+        if: runner.os == 'macOS' && env.APPLE_CERTIFICATE != ''
         env:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -101,7 +104,7 @@ jobs:
           fi
 
       - name: Sign Windows installers
-        if: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE != '' }}
+        if: runner.os == 'Windows' && env.WINDOWS_CERTIFICATE != ''
         shell: pwsh
         env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}

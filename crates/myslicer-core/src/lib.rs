@@ -7,6 +7,7 @@
 
 mod arrange;
 mod calibration;
+mod emboss;
 mod error;
 mod gcode;
 mod geometry;
@@ -22,10 +23,11 @@ mod threemf;
 
 pub use arrange::{arrange, ArrangeItem, ArrangeOutput, Placed};
 pub use calibration::calibration_mesh;
+pub use emboss::emboss_text;
 pub use error::CoreError;
 pub use gcode::{parse_layer, LayerPreview, Segment};
 pub use geometry::{seat_on_bed, threemf_transform, transform_point, world_bounds, Bounds, Vec3};
-pub use meshops::{bake_mesh, cut_at_z, mesh_boolean, parse_boolean_op, BooleanOp};
+pub use meshops::{bake_mesh, cut_at_z, mesh_boolean, mesh_volume, parse_boolean_op, BooleanOp};
 pub use model::{
     is_hex_color, validate_project, FacetPaint, Filament, LayerBand, ModelObject, Plate, Project,
     FILAMENT_MATERIALS,

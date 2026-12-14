@@ -285,15 +285,43 @@ export function App() {
         if (supportType === "tree(auto)") supportType = "tree(manual)";
         if (supportType === "normal(auto)") supportType = "normal(manual)";
       }
+      let fuzzySkin = current.process.fuzzy_skin;
+      if (
+        mode === "fuzzy" &&
+        (fuzzySkin === "disabled_fuzzy" || fuzzySkin === undefined)
+      ) {
+        fuzzySkin = "none";
+      }
       return {
         ...current,
-        process: { ...current.process, support_type: supportType },
+        process: {
+          ...current.process,
+          support_type: supportType,
+          fuzzy_skin: fuzzySkin,
+        },
         objects: current.objects.map((object) => {
           if (object.id !== id) return object;
           if (mode === "seam") {
             return object.seamPaint.includes(triangle)
               ? object
               : { ...object, seamPaint: [...object.seamPaint, triangle] };
+          }
+          if (mode === "fuzzy") {
+            return object.fuzzyPaint.includes(triangle)
+              ? object
+              : { ...object, fuzzyPaint: [...object.fuzzyPaint, triangle] };
+          }
+          if (mode === "color-1" || mode === "color-2") {
+            const state = mode === "color-2" ? 2 : 1;
+            return {
+              ...object,
+              colorPaint: [
+                ...object.colorPaint.filter(
+                  (facet) => facet.triangle !== triangle,
+                ),
+                { triangle, state },
+              ],
+            };
           }
           const state = mode === "support-blocker" ? 2 : 1;
           return {
@@ -575,6 +603,16 @@ export function App() {
                   paintMode={paintMode}
                   onSelect={setSelectedId}
                   onMove={moveObject}
+                  onNudge={(id, position, rotationDeg) =>
+                    edit((current) => ({
+                      ...current,
+                      objects: current.objects.map((object) =>
+                        object.id === id
+                          ? { ...object, position, rotationDeg }
+                          : object,
+                      ),
+                    }))
+                  }
                   onPaint={paintFacet}
                   onPreviewError={setError}
                 />
@@ -713,13 +751,39 @@ export function App() {
               onEdit={edit}
               paintMode={paintMode}
               onPaintMode={setPaintMode}
+              onMeasure={() => {
+                if (!selected) return;
+                void run(async () => {
+                  const measured = await api.measure(placementOf(selected));
+                  setNotice(
+                    `${selected.name} is ${measured.width.toFixed(1)} × ${measured.depth.toFixed(1)} × ${measured.height.toFixed(1)} mm, about ${measured.volume.toFixed(0)} mm³, ${measured.triangles} triangles.`,
+                  );
+                });
+              }}
+              onEmboss={(text, depth) => {
+                if (!selected) return;
+                void run(async () => {
+                  const raised = await api.emboss(
+                    placementOf(selected),
+                    text,
+                    depth,
+                  );
+                  replaceWith([selected.id], [raised]);
+                });
+              }}
               onClearPaint={() => {
                 if (!selected) return;
                 edit((current) => ({
                   ...current,
                   objects: current.objects.map((object) =>
                     object.id === selected.id
-                      ? { ...object, supportPaint: [], seamPaint: [] }
+                      ? {
+                          ...object,
+                          supportPaint: [],
+                          seamPaint: [],
+                          fuzzyPaint: [],
+                          colorPaint: [],
+                        }
                       : object,
                   ),
                 }));
@@ -884,6 +948,8 @@ function PrepareInspector(props: {
   paintMode: PaintMode;
   onPaintMode: (mode: PaintMode) => void;
   onClearPaint: () => void;
+  onMeasure: () => void;
+  onEmboss: (text: string, depth: number) => void;
   onCut: (worldZ: number) => void;
   onBoolean: (
     operation: "union" | "difference" | "intersection",
@@ -893,6 +959,8 @@ function PrepareInspector(props: {
   onEdit: (update: (project: Project) => Project) => void;
 }) {
   const [cutZ, setCutZ] = useState(10);
+  const [embossText, setEmbossText] = useState("Hi");
+  const [embossDepth, setEmbossDepth] = useState(1);
   const [band, setBand] = useState({ zLow: 0, zHigh: 10, height: 0.12 });
   const [booleanTarget, setBooleanTarget] = useState("");
   const others =
@@ -990,6 +1058,27 @@ function PrepareInspector(props: {
             >
               Seam
             </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "fuzzy"}
+              onClick={() => props.onPaintMode("fuzzy")}
+            >
+              Fuzzy
+            </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "color-1"}
+              onClick={() => props.onPaintMode("color-1")}
+            >
+              Color 1
+            </button>
+            <button
+              type="button"
+              aria-pressed={props.paintMode === "color-2"}
+              onClick={() => props.onPaintMode("color-2")}
+            >
+              Color 2
+            </button>
             <button type="button" onClick={() => props.onPaintMode("off")}>
               Move
             </button>
@@ -998,9 +1087,49 @@ function PrepareInspector(props: {
             </button>
           </div>
           <p>
-            {props.selected.supportPaint.length} support facets,{" "}
-            {props.selected.seamPaint.length} seam facets.
+            {props.selected.supportPaint.length} support,{" "}
+            {props.selected.seamPaint.length} seam,{" "}
+            {props.selected.fuzzyPaint.length} fuzzy,{" "}
+            {props.selected.colorPaint.length} color. Green enforces, red
+            blocks, blue is the seam, purple is fuzzy skin.
           </p>
+          <h3>Measure and emboss</h3>
+          <div className="row">
+            <button type="button" onClick={props.onMeasure}>
+              Measure
+            </button>
+          </div>
+          <p>
+            Click the plate, then use the arrow keys to nudge. Page Up and Page
+            Down change height. [ and ] rotate around Z. Hold Shift for 10 mm.
+          </p>
+          <label className="field">
+            <span>Emboss text</span>
+            <input
+              aria-label="Emboss text"
+              value={embossText}
+              maxLength={24}
+              onChange={(event) => setEmbossText(event.target.value)}
+            />
+          </label>
+          <label className="field">
+            <span>Emboss depth (mm)</span>
+            <input
+              aria-label="Emboss depth"
+              type="number"
+              min={0.2}
+              max={5}
+              step={0.1}
+              value={embossDepth}
+              onChange={(event) => setEmbossDepth(Number(event.target.value))}
+            />
+          </label>
+          <button
+            type="button"
+            onClick={() => props.onEmboss(embossText, embossDepth)}
+          >
+            Emboss on top
+          </button>
           <h3>Cut</h3>
           <label className="field">
             <span>Height on the bed (mm)</span>
@@ -1173,6 +1302,10 @@ function PrepareInspector(props: {
             ["retraction", "Retraction"],
             ["pressure-advance", "Pressure advance"],
             ["volumetric", "Volumetric"],
+            ["cornering", "Cornering"],
+            ["input-shaping", "Input shaping"],
+            ["vfa", "VFA"],
+            ["tolerance", "Tolerance"],
           ] as const
         ).map(([kind, label]) => (
           <button
