@@ -42,6 +42,8 @@ npm run dev
 
 Apple Silicon is the CI target (`macos-latest`). An Intel Mac can build too. The release workflow does not cross-compile a universal binary.
 
+A private repository's included Actions minutes are not enough for several full OrcaSlicer builds at once. When the budget is spent, jobs fail immediately with "an Actions budget is preventing further use." Raise the spending limit, then re-run the 0.1.5 CI and Release workflows. Each tag starts a second engine build on top of the pull-request bundle job.
+
 ### Sign and notarize a Mac build
 
 The release workflow signs and notarizes when these repository secrets are set. The Apple Team ID is `8W6JSRN27F`. If the certificate secret is empty, the workflow uploads an unsigned bundle and does not fail.

@@ -10,6 +10,8 @@ On commit `2e0b6a3` the macOS bundle job compiled OrcaSlicer and produced `MySli
 
 ## Sizes and startup
 
-The integrated binary's byte size and the `--help` startup probe are printed by `node scripts/measure-bundle.mjs` as `target/bundle-report.txt` on the bundle runner. This note will record those figures when the 0.1.5 Mac and Windows bundle jobs finish. Until then the only measured app size is the 17.81 MiB shell above.
+The integrated binary's byte size and the `--help` startup probe are printed by `node scripts/measure-bundle.mjs` as `target/bundle-report.txt`. Those figures are not recorded yet. The 0.1.5 CI run `49347644606` and release run `49347635957` failed in a few seconds with no steps: "The job was not started because an Actions budget is preventing further use." The repository is private, and the earlier Mac and Windows engine builds had already used the included minutes. Raising the Actions spending limit, then re-running those two workflows, is what produces the report.
 
-Windows bundles on 0.1.2 failed in minutes because `build_win.bat -u` installs tools and exits. Later Windows jobs compile with `-ds` and were still in the engine build when this note was written. They still use the old output path, so a green Windows result has to come from the 0.1.5 workflow.
+Until then the only measured app size is the 17.81 MiB shell above.
+
+Windows bundles on 0.1.2 failed in minutes because `build_win.bat -u` installs tools and exits. The 0.1.3 Windows bundle (run `49310235073`) got past that and was still installing OpenCascade headers after two and a half hours. That job uses the old output path, so it cannot put the engine inside the installer. A green Windows result has to come from the 0.1.5 workflow after the budget is raised.
